@@ -55,7 +55,12 @@
 #define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_PARKING_SECTION 700
 #define WALL_OFFSET_RED_CUBE_CLOCKWISE 1085
 
+/* MACROS SECOND CUBE */
+#define SECOND_CUBE_SECURE_DISTANCE 390 /* distance in mm */
+#define MIDDLE_CUBE_SAFE_DISTANCE 300 /* distance in mm */
 
+#define FIRST_CUBE_SAFE_DISTANCE_GREEN 300 /* distance in mm */
+#define FIRST_CUBE_SAFE_DISTANCE_RED 2300 /* distance in mm */
 // Most relevant pillar detection of the latest camera frame, written by
 // postprocess_callback (post-process thread) and read by the mission thread.
 // middle_point_x/y are the box centre in normalised image coordinates (0..1),
@@ -231,7 +236,7 @@ Color_traffic_light Corner_Case(Color_traffic_light past_cube, bool *middle_cube
 Color_traffic_light esquivar_cubos_middle(bool parking = false);
 Color_traffic_light Desicion(Color_traffic_light past_cube, bool middle_cube, bool parking = false);
 Color_traffic_light estacionamiento_clockwise(void);
-void Advance_For_distance_Especial(int speed, int distance, int reference);
+void Advance_For_distance_Especial(int speed, int distance, int reference, const float critical_distance = 400.0f);
 
 // Counterparts for driving the lap counterclockwise. Turns and heading correction
 // use the lidar on the RIGHT side (Slope(right), diStanceToRightWallmm), the
@@ -1417,7 +1422,27 @@ static void *Obstacle_Challenge_Impl(void *arg){
    Spike_Turn_For_Degrees(right, 60, 75, 40, true);
    usleep(500000000);*/
 
+    /*Spike_Turn_For_Degrees(right, 70, 45, 35);
+    Spike_Center_Vehicle_Short();
+    Advance_For_distance_Especial(70, 100 , -55, MIDDLE_CUBE_SAFE_DISTANCE);
+    usleep(50000000);
+    Spike_Small_Turn(left, 73, -13, 35);
+    Spike_Center_Vehicle_Short();
+    Spike_Coast_Motors();*/
+    /*float angle_to_wall = 0;
+    float hypotenuse = 0;
+    calculte_angle_section_start_clockwise_chr(light_green, CUBE_first, &angle_to_wall, &hypotenuse, true);
+    printf("angle: %f, hypotenuse: %f\n",angle_to_wall, hypotenuse);
+    usleep(5000000);*/
 
+    /*Spike_Turn_For_Degrees(left, 70, 7, 35);
+    Spike_Center_Vehicle_Short();
+    Spike_Advance_For_distance(70, 400 , 15);
+    usleep(50000000);
+    Spike_Small_Turn(right, 73, 13, 35);
+    Spike_Center_Vehicle_Short();
+    Spike_Coast_Motors();
+    usleep(50000000);*/
     // Driving direction. The robot starts in the parking lot, which lies along the
     // outer wall: if the open lane (more than 600 mm free) is on the right, the lap is
     // clockwise; if it is on the left, counterclockwise.
@@ -1427,57 +1452,32 @@ static void *Obstacle_Challenge_Impl(void *arg){
         // lap (parking = true) is the one with the parking lot.
         // In laps 1 and 2 the robot pauses 1 s (usleep) after every stage.
         cubo_temp = estacionamiento_clockwise();
-        usleep(50000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(50000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(50000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(50000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(50000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(50000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(50000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case,true);
-        usleep(50000);
         cubo_temp = Desicion(cubo_temp, is_middle_case,true);
-        usleep(500000);
         printf("lap 1 finished");
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(500000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(500000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(500000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(500000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(500000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(500000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case,true);
-        usleep(500000);
         printf("lap 2 finished");
         cubo_temp = Desicion(cubo_temp, is_middle_case,true);
-        usleep(500000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(500000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(500000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(500000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(500000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
-        usleep(500000);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        usleep(500000);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case,true);
-        usleep(500000);
         cubo_temp = Desicion(cubo_temp, is_middle_case,true);
-        usleep(500000);
         // Final parking (clockwise). First reposition according to the last pillar
         // passed so the robot ends up beside the parking lot.
         if(cubo_temp == light_red){ /* red: go to 1050 mm from the front wall, turn left 90 deg, advance to 360 mm, turn back right */ 
@@ -2435,20 +2435,55 @@ Color_traffic_light esquivar_cubos_1(bool parking){
         cube = traffic_lights.light_color;
         usleep(1000);
     }*/
-    if(cube == light_green){
-        printf("green cube\n");
+    if(cube == light_green)
+    {
+
+        if(parking == false)
+        {
+        Spike_Turn_For_Degrees(left, 70, 45, 35);
+        Spike_Center_Vehicle_Short();
+        Advance_For_distance_Especial(70, 100 , 55, FIRST_CUBE_SAFE_DISTANCE_GREEN);
+        Spike_Small_Turn(right, 73, 13, 35);
+        Spike_Center_Vehicle_Short();
+        Spike_Coast_Motors();
+        }
+
+        else
+        {
+
+        Spike_Turn_For_Degrees(left, 70, 7, 35);
+        Spike_Center_Vehicle_Short();
+        Advance_For_distance_Especial(70, 400 , 15, 410);
+        Spike_Small_Turn(right, 73, 13, 35);
+        Spike_Center_Vehicle_Short();
+        Spike_Coast_Motors();
+        }
+
+        /*printf("green cube\n");
         calculte_angle_section_start_clockwise_chr(cube, CUBE_first, &angle_to_wall, &hypotenuse, parking);
-        direction_to_turn = left;
-    }else if(cube == light_red){
-        printf("red cube\n");
-        calculte_angle_section_start_clockwise_chr(cube, CUBE_first, &angle_to_wall, &hypotenuse, parking);
-        direction_to_turn = right;
+        direction_to_turn = left;*/
     }
-    printf("angle: %f, hypotenuse: %f\n",angle_to_wall, hypotenuse);
+    
+    else if(cube == light_red)
+    {
+
+        Spike_Turn_For_Degrees(right, 70, 45, 35);
+        Spike_Center_Vehicle_Short();
+        Advance_For_distance_Especial(70, 100 , -55, FIRST_CUBE_SAFE_DISTANCE_RED);
+        Spike_Small_Turn(left, 73, -13, 35);
+        Spike_Center_Vehicle_Short();
+        Spike_Coast_Motors();
+
+
+        /*printf("red cube\n");
+        calculte_angle_section_start_clockwise_chr(cube, CUBE_first, &angle_to_wall, &hypotenuse, parking);
+        direction_to_turn = right;*/
+    }
+    /*printf("angle: %f, hypotenuse: %f\n",angle_to_wall, hypotenuse);
     //usleep(10000000);
-    if(angle_to_wall > 70.0){ /* limit the angle in case of an emergency */
+    if(angle_to_wall > 70.0){ /* limit the angle in case of an emergency 
         angle_to_wall = 70.0;
-    }
+    
     Spike_Turn_For_Degrees(direction_to_turn, 23, abs(angle_to_wall) + 5, 40);
     Spike_Center_Vehicle_Short();
     if((parking == false) || (cube == light_red)){
@@ -2458,10 +2493,9 @@ Color_traffic_light esquivar_cubos_1(bool parking){
         printf("green case in the parking section\n");
         Spike_Advance_For_distance(30, (int)hypotenuse - 200 , (angle_to_wall*direction_to_turn*-1));
     }
-    Spike_Small_Turn((direction_to_turn * -1), 23, 0, 40);
-    Spike_Center_Vehicle_Short();
+    Spike_Small_Turn((direction_to_turn * -1), 23, 0, 40);*/
 
-    Oradar_S2L_Advance_Until_Distance(30, 0, 1750, Hold);
+    Oradar_S2L_Advance_Until_Distance(90, 0, 1950, Hold);
 
     return cube;
 }
@@ -2500,9 +2534,11 @@ Color_traffic_light esquivar_cubos_2( Color_traffic_light past_cube, bool parkin
             }
             else
             {
+
+
                 Spike_Turn_For_Degrees(left, 70, 45, 35);
                 Spike_Center_Vehicle_Short();
-                Advance_For_distance_Especial(70, 700 , 55);
+                Advance_For_distance_Especial(70, 750 , 55, SECOND_CUBE_SECURE_DISTANCE);
                 Spike_Small_Turn(right, 73, 13, 35);
                 Spike_Center_Vehicle_Short();
                 Spike_Coast_Motors();
@@ -2678,7 +2714,7 @@ Color_traffic_light esquivar_cubos_middle(bool parking){
 
         Spike_Turn_For_Degrees(left, 70, 45, 35);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(70, 300 , 55);
+        Advance_For_distance_Especial(70, 100 , 55, MIDDLE_CUBE_SAFE_DISTANCE);
         Spike_Small_Turn(right, 73, 13, 35);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
@@ -2691,8 +2727,8 @@ Color_traffic_light esquivar_cubos_middle(bool parking){
 
         Spike_Turn_For_Degrees(right, 70, 45, 35);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(70, 300 , 55);
-        Spike_Small_Turn(left, 73, 13, 35);
+        Advance_For_distance_Especial(70, 100 , -55, MIDDLE_CUBE_SAFE_DISTANCE);
+        Spike_Small_Turn(left, 73, -13, 35);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
 
@@ -2744,7 +2780,7 @@ Color_traffic_light Desicion(Color_traffic_light past_cube, bool middle_cube, bo
     slope = Inclinacion_Por_Consenso("Desicion", slope);
     Spike_Reset_Gyro(slope);
     printf("reset angle %f\n", slope);
-    usleep(100000);
+    usleep(1000);
     if(past_cube == none){
         if (middle_cube == true){
             printf("avoiding the middle cube\n");
@@ -3258,7 +3294,7 @@ Color_traffic_light estacionamiento_counterclockwise(void){
 //   distance  : distance to drive, mm (converted to hub degrees with kMmPorGradoSpike).
 //   reference : heading to hold, deg (gyro frame, positive = left).
 // Blocks until the distance is covered or the LiDAR stop triggers; ends holding the motor.
-void Advance_For_distance_Especial(int speed, int distance, int reference){
+void Advance_For_distance_Especial(int speed, int distance, int reference, const float critical_distance){
     const int indice = (((270 - reference) % 360) + 360) % 360;
     float lidar_shared_buffer[360];
     const bool detenido = spike_compat::Advance_For_Degrees_Until(
@@ -3266,7 +3302,7 @@ void Advance_For_distance_Especial(int speed, int distance, int reference){
         [&]() {
             Oradar_S2L_Get_Buffer(&lidar_shared_buffer[0]);
             const float distance_i = lidar_shared_buffer[indice];
-            return (distance_i > 0.0f) && (distance_i <= 400.0f);
+            return (distance_i > 0.0f) && (distance_i <= critical_distance);
         });
     if(detenido){
         printf("hypotenuse too long, stopped before completing it\n");
