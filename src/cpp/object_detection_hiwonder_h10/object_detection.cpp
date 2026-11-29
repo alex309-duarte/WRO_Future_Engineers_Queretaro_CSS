@@ -53,10 +53,10 @@
 #define WALL_OFFSET_CENTER_WALL_CLOCKWISE 790
 #define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_NORMAL_SECTION 520
 #define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_PARKING_SECTION 700
-#define WALL_OFFSET_RED_CUBE_CLOCKWISE 1085
+#define WALL_OFFSET_RED_CUBE_CLOCKWISE 1100
 
 /* MACROS SECOND CUBE */
-#define SECOND_CUBE_SECURE_DISTANCE 390 /* distance in mm */
+#define SECOND_CUBE_SECURE_DISTANCE 400 /* distance in mm */
 #define MIDDLE_CUBE_SAFE_DISTANCE 300 /* distance in mm */
 
 #define FIRST_CUBE_SAFE_DISTANCE_GREEN 300 /* distance in mm */
@@ -2578,9 +2578,9 @@ Color_traffic_light esquivar_cubos_2( Color_traffic_light past_cube, bool parkin
                 }
                 else{ //FLATA DE PROBAR
                     printf("2 green cubes in a row in parking seccion\n");
-                    Oradar_S2L_Advance_Until_Distance(30, 0, 1600, Hold);
-                    Spike_Turn_For_Degrees(left, 23, 30, 40);
-                    Spike_Small_Turn(right, 23, 0, 40);
+                    Oradar_S2L_Advance_Until_Distance(70, 0, 1600, Hold);
+                    Spike_Turn_For_Degrees(left, 70, 30, 35);
+                    Spike_Small_Turn(right, 70, 13, 35);
                     Spike_Center_Vehicle_Short();
                 }
                 
@@ -2686,7 +2686,8 @@ Color_traffic_light Corner_Case(Color_traffic_light past_cube, bool *middle_cube
 
     Spike_Turn_For_Degrees(right, SPEED_CORNER_CASE_CLOCKWISE_ROUND, 75, TIRE_TURN,true);
     Spike_Center_Vehicle_Short();
-    Spike_Coast_Motors();
+    usleep(1000);//nueva espera
+    //Spike_Coast_Motors();
 
     printf("=============================Case_corner_finish====================================\n");
     if(is_corner_cube == true){
@@ -2822,21 +2823,21 @@ Color_traffic_light estacionamiento_clockwise(void){
     Color_traffic_light cube = Esperar_Color_De_Cubo(3000); // Hiwonder: the v6 wait never returned if no pillar was visible
 
     if(cube == light_red){
-        Spike_Turn_For_Degrees(right, 40, 90, 40);
+        Spike_Turn_For_Degrees(right, 70, 90, 40);
         Spike_Center_Vehicle_Short();
-        Oradar_S2L_Advance_Until_Distance(40, -90, 480, Hold);
-        Spike_Small_Turn(left, 40, 0, 40);
+        Oradar_S2L_Advance_Until_Distance(70, -90, 480, Hold);
+        Spike_Small_Turn(left, 70, 0, 40);
         Spike_Center_Vehicle_Short();
-        Oradar_S2L_Advance_Until_Distance(40, 0, 1150, Hold);
+        Oradar_S2L_Advance_Until_Distance(70, 0, 1150, Hold);
 
     }
     else if(cube == light_green){
-        Spike_Small_Turn(left, 23, 30, 15, true);
-        Spike_Small_Turn(left, 23, 0, 40);
-        Spike_Turn_For_Degrees(left, 23, 15, 40);
-        Spike_Small_Turn(right, 23, 0, 40);
+        Spike_Small_Turn(left, 70, 30, 15, true);
+        Spike_Small_Turn(left, 70, 13, 40);
+        Spike_Turn_For_Degrees(left, 70, 25, 40);
+        Spike_Small_Turn(right, 70, 15, 40);
         Spike_Center_Vehicle_Short();
-        Oradar_S2L_Advance_Until_Distance(30, 0, 1100, Hold);
+        Oradar_S2L_Advance_Until_Distance(70, 0, 1100, Hold);
     }
 
     return cube;
