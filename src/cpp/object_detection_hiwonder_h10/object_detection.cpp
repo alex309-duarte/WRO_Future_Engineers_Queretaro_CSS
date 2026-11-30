@@ -42,9 +42,11 @@
 #define TIRE_TURN 40
 
 // Speeds (%): driving towards the front wall, and the corner turn itself.
-#define SPEED_CORNER_CASE_CLOCKWISE_FORWARD 70
-#define SPEED_CORNER_CASE_CLOCKWISE_ROUND 70
+#define SPEED_CORNER_CASE_CLOCKWISE_FORWARD 80
+#define SPEED_CORNER_CASE_CLOCKWISE_ROUND 60
 
+#define SPEED_DECISION_MIDDLE_TURN   60
+#define SPEED_DECISION_MIDDLE_FORDWARD 70
 // Distances to the front wall (mm) at which the robot stops in the corner:
 // first stop, where the pillar colour is read (also used when a red pillar
 // follows a red one); no pillar in the corner; green pillar after a red one
@@ -965,12 +967,28 @@ void postprocess_callback(
     int max_index = find_max_index(traffic_light_area, 10);
     traffic_lights.light_color = none;
     traffic_lights.confidence = 0.0f;
+    float proporcion = 0;
     if (bboxes.size() > 0){
         const auto named_bbox = bboxes.at(max_index); // largest remaining box = nearest pillar
         
         traffic_lights.middle_point_x = (named_bbox.bbox.x_min + named_bbox.bbox.x_max) / 2.0;
         traffic_lights.middle_point_y = (named_bbox.bbox.y_min + named_bbox.bbox.y_max) / 2.0;
+        proporcion = (named_bbox.bbox.y_max - named_bbox.bbox.y_min)/(named_bbox.bbox.x_max - named_bbox.bbox.x_min);
         traffic_lights.light_color = (Color_traffic_light)named_bbox.class_id;
+        if((proporcion < 1.5) || (proporcion > 2.3))
+        {
+            if( traffic_lights.light_color == light_green){
+
+                traffic_lights.light_color = light_red;
+            }
+            else
+            {
+                traffic_lights.light_color = light_green;
+            }
+            
+            //printf("========== regla sorpresa: %d ==========\n", traffic_lights.light_color);
+        }
+        //printf("proporcion: %f\n", proporcion );
         traffic_lights.confidence = named_bbox.bbox.score;
         traffic_lights.area = traffic_light_area[max_index];
         //printf(" color = %d, area = %f, middle point = (%f, %f), confidence = %f", traffic_lights.light_color, traffic_lights.area, traffic_lights.middle_point_x, traffic_lights.middle_point_y, traffic_lights.confidence);
@@ -2763,9 +2781,9 @@ Color_traffic_light esquivar_cubos_middle(bool parking){
         //calculte_angle_section_start_clockwise_chr(cube, CUBE_middle, &angle_to_wall, &hypotenuse, parking);
         //direction_to_turn = left;
 
-        Spike_Turn_For_Degrees(left, 70, 45, 35);
+        Spike_Turn_For_Degrees(left, SPEED_DECISION_MIDDLE_TURN, 45, 35);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(70, 100 , 55, MIDDLE_CUBE_SAFE_DISTANCE);
+        Advance_For_distance_Especial(SPEED_DECISION_MIDDLE_FORDWARD, 100 , 55, MIDDLE_CUBE_SAFE_DISTANCE);
         Spike_Small_Turn(right, 73, 13, 35);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
@@ -2776,9 +2794,9 @@ Color_traffic_light esquivar_cubos_middle(bool parking){
         //calculte_angle_section_start_clockwise_chr(cube, CUBE_middle, &angle_to_wall, &hypotenuse);
         //direction_to_turn = right;
 
-        Spike_Turn_For_Degrees(right, 70, 45, 35);
+        Spike_Turn_For_Degrees(right, SPEED_DECISION_MIDDLE_TURN, 45, 35);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(70, 100 , -55, MIDDLE_CUBE_SAFE_DISTANCE);
+        Advance_For_distance_Especial(SPEED_DECISION_MIDDLE_FORDWARD, 100 , -55, MIDDLE_CUBE_SAFE_DISTANCE);
         Spike_Small_Turn(left, 73, -13, 35);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
@@ -3297,7 +3315,7 @@ Color_traffic_light Corner_Case_counterclockwise(Color_traffic_light past_cube, 
     usleep(1000000);
     Spike_Turn_For_Degrees(left, SPEED_CORNER_CASE_COUNTERCLOCKWISE_ROUND, 75, TIRE_TURN,true);
     Spike_Center_Vehicle_Short();
-    usleep(1000000);
+    //usleep(1000000);
     //Spike_Coast_Motors();
 
     printf("=============================Case_corner_finish (ccw)====================================\n");
