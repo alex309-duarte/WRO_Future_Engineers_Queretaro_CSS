@@ -138,9 +138,18 @@ bool Brick::wait_for_imu(std::chrono::milliseconds) const {
 void Brick::calibrate_gyro(std::chrono::milliseconds duration) {
     estado().eventos.push_back("calibrate " + std::to_string(duration.count()));
 }
+double Brick::battery_voltage(std::chrono::milliseconds) const {
+    return 12.0;   // informative only: not recorded as an event
+}
 void Brick::reset_yaw(double yaw_deg) {
     estado().yaw_deg = yaw_deg;
     estado().ultimo_reset_yaw = yaw_deg;
 }
 
 }  // namespace hiwonder
+
+// Lidar stubs for spike_compat.cpp: no readings (0 = no data).
+void Oradar_S2L_Get_Buffer(float *buffer) {
+    for (int i = 0; i < 360; i++) buffer[i] = 0.0f;
+}
+unsigned long Oradar_S2L_Get_Scan_Seq(void) { return 0; }

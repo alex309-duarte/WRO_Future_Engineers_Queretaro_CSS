@@ -29,6 +29,7 @@ namespace {
 constexpr std::uint8_t kHeader1 = 0xAA;
 constexpr std::uint8_t kHeader2 = 0x55;
 // Function codes of the board protocol.
+constexpr std::uint8_t kFunctionSys = 0;          // system reports (battery voltage)
 constexpr std::uint8_t kFunctionMotor = 3;        // speed / stop of M1..M4
 constexpr std::uint8_t kFunctionMotorExt = 0x0B;  // extended firmware: position control
 constexpr std::uint8_t kFunctionBusServo = 5;     // serial bus servos
@@ -491,6 +492,12 @@ bool Brick::wait_for_imu(std::chrono::milliseconds timeout) const {
     });
 }
 
+double Brick::battery_voltage(std::chrono::milliseconds timeout) const {
+    std::unique_lock<std::mutex> lock(state_mutex_);
+    battery_cv_.wait_for(lock, timeout, [&] { return battery_mv_ >= 0; });
+    return battery_mv_ >= 0 ? battery_mv_ / 1000.0 : -1.0;
+}
+
 // Gyro bias estimation: average every new IMU sample received during
 // `duration` while the robot stands still. The bias is subtracted from gyro_z
 // when the yaw is integrated in process_frame().
@@ -714,6 +721,13 @@ void Brick::consume_bytes(const std::uint8_t *data, std::size_t size) {
 // is notified, which wakes the request that is waiting for it.
 void Brick::process_frame(std::uint8_t function,
                           const std::vector<std::uint8_t> &payload) {
+    // Battery report: [0x04, uint16 millivolts], pushed about once per second.
+    if (function == kFunctionSys && payload.size() == 3 && payload[0] == 0x04) {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        battery_mv_ = read_le<std::uint16_t>(payload.data() + 1);
+        battery_cv_.notify_all();
+        return;
+    }
     // MOTOR_EXT capabilities: [0x00, version, motor mask, -, uint32 ticks/rev].
     if (function == kFunctionMotorExt && payload.size() == 8 &&
         payload[0] == 0x00) {

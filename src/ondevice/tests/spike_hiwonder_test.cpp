@@ -100,11 +100,11 @@ void test_arranque_acepta_servo_en_el_borde() {
     }
 }
 
-// Checks the steering travel on each side against 35 deg / 0.24 deg per unit.
+// Checks the steering travel on each side against 40 deg / 0.24 deg per unit.
 void test_recorrido_de_35_grados() {
-    check(kDireccionIzquierda - kDireccionCentro <= 35.0 / 0.24 &&
-          kDireccionCentro - kDireccionDerecha <= 35.0 / 0.24,
-          "steering stays within ±35° of centre");
+    check(kDireccionIzquierda - kDireccionCentro <= 40.0 / 0.24 &&
+          kDireccionCentro - kDireccionDerecha <= 40.0 / 0.24,
+          "steering stays within ±40° of centre");
 }
 
 // Invalid WRO_MAX_RPS values must fail before the board is opened.
@@ -195,6 +195,7 @@ void test_avance_en_ticks() {
 
 int main() {
     std::printf("Hiwonder adapter tests (fake board)\n");
+    setenv("WRO_SPIKE_LOG", "0", 1);   // no IMU/lidar log file from the tests
     test_arranque_rechaza_firmware_sin_posicion();
     test_arranque_rechaza_tope_invalido();
     test_arranque_rechaza_servo_fuera_de_recorrido();

@@ -3,15 +3,21 @@
 // driving direction with the RPLidar S2L, then drives 3 laps (12 corners)
 // following the walls with the gyro of the Hiwonder board, re-aligning the
 // heading on the wall after every turn, and stops in the starting section.
+// Speeds are set in one place below; the turns use the turning model of the
+// car (turn_model.h, from the calibration drives) to release the steering at
+// the right heading for the speed and the side of the turn.
 // Optional "Lidar Coordinates" window (lidar_display) for debugging over VNC.
  #include "spike.h"
 #include "rasp_gpio.h"
 #include "common_var.h"
+#include "hiwonder_config.h"
+#include "turn_model.h"
 #include <math.h>
 
 #include "Oradar_S2L.h"
 #include "lidar_display.h"
 #include "parada_emergencia.h"
+#include <chrono>
 #include <cstring>
 #include <csignal>
 
@@ -53,6 +59,88 @@ static float Lidar_Debounced_Read(int angle_index){
     return samples[LIDAR_DEBOUNCE_SAMPLES - 1];
 }
 
+// --- Speeds (%; 100 = 5.7 wheel rev/s = 0.81 m/s over the ground) ------------
+// Each one can be set from the build without editing this file, e.g.
+//   make LIDAR_FLAGS="-DSPEED_STRAIGHT=80 -DSPEED_CORNER=60"
+#ifndef SPEED_STRAIGHT
+#define SPEED_STRAIGHT 100       // straights, far from the next corner
+#endif
+#ifndef SPEED_CORNER
+#define SPEED_CORNER 70          // last stretch before a corner, the turn and its exit
+#endif
+#ifndef SPEED_FIRST_OUTER
+#define SPEED_FIRST_OUTER 30     // first straight, outer start: the driving direction is found here
+#endif
+#ifndef SPEED_FIRST_INNER
+#define SPEED_FIRST_INNER 50     // first straight, inner start
+#endif
+#ifndef SPEED_FINISH
+#define SPEED_FINISH 50          // last straight, up to the stopping point
+#endif
+// Front wall distance (mm) below which the car slows from SPEED_STRAIGHT to
+// SPEED_CORNER. The inner wall ends with the front wall at 600 to 1000 mm, and
+// the car must already be at the corner speed there.
+#ifndef CORNER_APPROACH_MM
+#define CORNER_APPROACH_MM 1500
+#endif
+
+// --- Turns --------------------------------------------------------------------
+// A corner is a full-lock turn that is released before 90 deg; the exit advance
+// (heading hold at +-90) completes it. After the release the car still yaws
+// while the board reads the gyro (20 Hz), the motor coasts and the servo
+// centres: about TURN_LAG_S seconds at the yaw rate of the turn. The yaw rate
+// comes from the turning model (it depends on the speed and on the side: the
+// car turns tighter to the right), so the release heading adapts by itself
+// when the speed changes:   release = TURN_TARGET_DEG - yaw rate x TURN_LAG_S.
+#ifndef TURN_TARGET_DEG
+#define TURN_TARGET_DEG 88.0     // heading wanted when the turn has settled
+#endif
+#ifndef TURN_LAG_S
+#define TURN_LAG_S 0.145         // measured on the robot (3 Dec 2026); TUNE with the "corner" lines of a run
+#endif
+#define TURN_RELEASE_MIN_DEG 45
+#define TURN_RELEASE_MAX_DEG 85
+
+// Heading hold (Spike_Forward, Spike_Advance_For_Degrees) has a fixed steering
+// gain, tuned at 50 to 60 % speed. The yaw rate that a steering angle gives
+// grows with the speed, so above HEADING_GAIN_SPEED the gain is lowered in the
+// same proportion and the response stays as tuned.
+#ifndef HEADING_GAIN_SPEED
+#define HEADING_GAIN_SPEED 60
+#endif
+
+// Wheel speed (rev/s) of a speed in %, with the WRO_MAX_RPS limit applied.
+static double Speed_To_Rps(int speed){
+    const double rps = (speed / 100.0) * kRpsVelocidad100;
+    return fmin(rps, (double)spike_compat::Spike_Get_Config().max_rps_limit);
+}
+
+// Sets the steering gain of the heading hold for "speed" (%).
+static void Set_Heading_Gain(int speed){
+    static int current = -1;
+    if(speed == current){
+        return;
+    }
+    current = speed;
+    spike_compat::Config cfg = spike_compat::Spike_Get_Config();
+    cfg.pd_output_to_steering = kPdADireccion *
+        (speed > HEADING_GAIN_SPEED ? (double)HEADING_GAIN_SPEED / speed : 1.0);
+    spike_compat::Spike_Update_Config(cfg);
+}
+
+// Yaw rate (deg/s, without sign) of a full-lock turn to "sentido" at "speed" (%).
+static double Turn_Yaw_Rate(direction sentido, int speed){
+    // Servo angle from the centre, + left: full lock is the calibrated travel.
+    const double servo_deg = -(double)sentido * kDireccionRecorrido * kGradosPorUnidadServo;
+    return fabs(turn_model::yaw_rate_dps(servo_deg, Speed_To_Rps(speed)));
+}
+
+// Heading (deg, without sign) at which the full-lock turn is released.
+static int Turn_Release_Deg(direction sentido, int speed){
+    const double release = TURN_TARGET_DEG - Turn_Yaw_Rate(sentido, speed) * TURN_LAG_S;
+    return (int)lround(fmin(fmax(release, TURN_RELEASE_MIN_DEG), TURN_RELEASE_MAX_DEG));
+}
+
 // Prints the command-line usage ("Uso" = usage).
 static void Uso(const char *programa){
     printf("Usage: %s [--no-display]\n"
@@ -80,6 +168,64 @@ static void Solo_Lidar_Hasta_Ctrl_C(void){
     }
 }
 
+// Drives along a section (heading 0, parallel to the outer wall) up to the next
+// corner, as Oradar_S2L_Advance_Until_Right_Gap / _Left_Gap do: until the front
+// wall is at <= 1100 mm and either the inner wall has ended (side distance
+// >= 1350 mm) or the front wall is already at <= 500 mm. Far from the corner
+// it drives at SPEED_STRAIGHT; from CORNER_APPROACH_MM on, at SPEED_CORNER.
+// Leaves the motor running.
+static void Straight_To_Corner(direction sentido){
+    const int lado = RP_TO_ORADAR_IDX(sentido == right ? RIGHT : LEFT);
+    const int frente = RP_TO_ORADAR_IDX(FRONT);
+
+    while(ctrl_c_recibido == 0){
+        Oradar_S2L_Get_Buffer(&lidar_shared_buffer[0]);
+        const float front_distance = lidar_shared_buffer[frente];
+        const float side_distance = lidar_shared_buffer[lado];
+
+        if(!(((side_distance < 1350) && (front_distance > 500)) || (front_distance > 1100) || (front_distance == 0.0f))){
+            break;
+        }
+        // A front reading of 0 is "no return": the wall is far away.
+        const int speed = ((front_distance == 0.0f) || (front_distance > CORNER_APPROACH_MM))
+                          ? SPEED_STRAIGHT : SPEED_CORNER;
+        Set_Heading_Gain(speed);
+        Spike_Forward(speed, 0);
+        usleep(2000);
+    }
+}
+
+// One corner, with the car at the end of the inner wall:
+//   1. full-lock turn to "sentido" at SPEED_CORNER, released at the heading
+//      given by the turning model (Turn_Release_Deg);
+//   2. exit advance of "exit_degrees" motor degrees holding heading -90 (right
+//      turn) / +90 (left turn), which completes the turn and brings the car
+//      into the new section;
+//   3. the outer wall (continuous along the section) gives the angle of the car
+//      to the section and the yaw is redefined so that heading 0 is parallel to
+//      it: gyro drift and turn errors are cancelled at every corner.
+// Prints one line per corner to tune TURN_LAG_S: the heading right after the
+// turn should be close to TURN_TARGET_DEG.
+static void Corner(direction sentido, int exit_degrees){
+    static int corner = 0;
+    const int release = Turn_Release_Deg(sentido, SPEED_CORNER);
+
+    Spike_Turn_For_Degrees(sentido == right ? der : izq, SPEED_CORNER, release);
+    Spike_Center_Vehicle_Short();
+    const float yaw_turn = Spike_Get_Gyro();
+
+    Set_Heading_Gain(SPEED_CORNER);
+    Spike_Advance_For_Degrees(SPEED_CORNER, exit_degrees, sentido == right ? -90 : 90);
+    const float yaw_exit = Spike_Get_Gyro();
+
+    const int angulo_correccion = Oradar_S2L_Wall_Slope(sentido == right ? LEFT : RIGHT);
+    Spike_Reset_Gyro(angulo_correccion);
+
+    corner = corner + 1;
+    printf("corner %d: released at %d deg, heading after the turn %.1f, after the exit %.1f, wall angle %.1f deg\n",
+           corner, release, yaw_turn, yaw_exit, angulo_correccion / 10.0);
+}
+
 // The complete Open Challenge run ("recorrido"). With the window it runs in
 // its own thread (Qt requires the window to live in the main thread); without
 // it, in main(). Returns 0 at the end of the run, 1 if the board or the lidar
@@ -91,9 +237,6 @@ static int Recorrido(void){
     float distancia_izquierda;
     direction sentido;
     int v = 0;                       // corners done inside the lap loop
-    int angulo_correccion = 0;       // wall angle, tenths of a degree
-    int angulo_correccion_t = 0;
-    int angulo_correccion_t2 = 0;
 
     // Initial Ctrl+C handler: asks the lidar thread to stop. The emergency
     // stop handler installed below (parada_emergencia) then replaces it.
@@ -154,6 +297,7 @@ static int Recorrido(void){
 
     // Wait for the start button, then define the current heading as 0.
     Rasp_Gpio_Wait_For_Button();
+    const auto inicio = std::chrono::steady_clock::now();   // run time starts at the button
     Spike_Reset_Gyro(0);
     usleep(200000); //waiting for the gyro reset
 
@@ -183,117 +327,37 @@ static int Recorrido(void){
 
     
     // If one side wall is farther than 800 mm the robot starts with room on
-    // that side ("outside" case: a longer straight after the first turn);
-    // otherwise both walls are close ("inside" case). Both cases drive at
-    // 50 to 60 % speed.
+    // that side ("outer" case: slower first straight and a longer exit after
+    // the first turn); otherwise both walls are close ("inner" case).
     //
-    // Pattern for each corner, in both cases:
-    //   1. Advance_Until_*_Gap: drive at heading 0 until the inner wall ends.
-    //   2. Spike_Turn_For_Degrees: full steering lock until |yaw| reaches
-    //      70-80 deg (a little less than 90), then centre the steering.
-    //   3. Spike_Advance_For_Degrees: drive a fixed distance (motor degrees)
-    //      at heading -90 (right turn) / +90 (left turn), which completes the
-    //      90 deg turn and brings the robot into the new section.
-    //   4. Oradar_S2L_Wall_Slope on the outer wall (continuous along the
-    //      section) and Spike_Reset_Gyro(angle): the yaw is redefined so that
-    //      heading 0 is parallel to the new wall. This cancels gyro drift and
-    //      turn errors at every corner.
-    // The first corner is handled before the loop and the loop runs 11 more
-    // times: 12 corners = 3 laps.
-    if((distancia_derecha > 800) || (distancia_izquierda > 800)){
+    // The first straight finds the driving direction at the first corner
+    // (Oradar_S2L_Advance_And_Detect_Side); then every corner is Corner() and
+    // every straight is Straight_To_Corner(). The first corner is done before
+    // the loop and the loop runs 11 more times: 12 corners = 3 laps.
+    const bool salida_exterior = (distancia_derecha > 800) || (distancia_izquierda > 800);
+    printf(salida_exterior ? "outer start case\n" : "inner start case\n");
+    printf("speeds: straight %d %%, corner %d %% (full-lock yaw rate %.0f deg/s right, %.0f deg/s left)\n",
+           SPEED_STRAIGHT, SPEED_CORNER, Turn_Yaw_Rate(right, SPEED_CORNER), Turn_Yaw_Rate(left, SPEED_CORNER));
 
-        printf("outer start case\n");
+    // Drive to the first corner and find the driving direction.
+    sentido = Oradar_S2L_Advance_And_Detect_Side(salida_exterior ? SPEED_FIRST_OUTER : SPEED_FIRST_INNER, 0);
+    printf("direction: %d\n", sentido);
 
-        // Drive to the first corner and find the driving direction.
-        sentido = Oradar_S2L_Advance_And_Detect_Side(30, 0);
-        printf("direction: %d\n", sentido);
-
-        if(sentido == right){
-            // Clockwise run: inner wall on the right, outer wall on the left.
-            Spike_Turn_For_Degrees(der, 60, 80);
-            Spike_Center_Vehicle_Short();
-            Spike_Advance_For_Degrees(50, 1350, -90);
-            angulo_correccion = Oradar_S2L_Wall_Slope(LEFT);
-            Spike_Reset_Gyro(angulo_correccion);
-            usleep(200000);
-            // Remaining 11 corners.
-            while (v < 11){
-            Oradar_S2L_Advance_Until_Right_Gap(60, 0);
-            Spike_Turn_For_Degrees(der, 50, 80);
-            Spike_Center_Vehicle_Short();
-            Spike_Advance_For_Degrees(60, 600, -90);
-            angulo_correccion = Oradar_S2L_Wall_Slope(LEFT);
-            Spike_Reset_Gyro(angulo_correccion);
+    if((sentido == right) || (sentido == left)){
+        // right: clockwise run, inner wall on the right, outer wall on the left.
+        // left: counter-clockwise run, the mirror image.
+        Corner(sentido, salida_exterior ? 1350 : 600);
+        // Remaining 11 corners.
+        while (v < 11){
+            Straight_To_Corner(sentido);
+            Corner(sentido, 600);
             v = v + 1;
-            }
-
-        }
-        else if (sentido == left)
-        {
-            // Counter-clockwise run: inner wall on the left, outer wall on the right.
-            Spike_Turn_For_Degrees(izq, 50, 80);
-            Spike_Center_Vehicle_Short();
-            Spike_Advance_For_Degrees(60, 1350, 90);
-            angulo_correccion = Oradar_S2L_Wall_Slope(RIGHT);
-            Spike_Reset_Gyro(angulo_correccion);
-            while (v < 11){
-            Oradar_S2L_Advance_Until_Left_Gap(60, 0);
-            Spike_Turn_For_Degrees(izq, 50, 70);
-            Spike_Center_Vehicle_Short();
-            Spike_Advance_For_Degrees(60, 600, 90);
-            angulo_correccion = Oradar_S2L_Wall_Slope(RIGHT);
-            Spike_Reset_Gyro(angulo_correccion);
-            v = v + 1;
-            }
-
         }
     }
-
-    else{
-
-        printf("inner start case\n");
-
-        sentido = Oradar_S2L_Advance_And_Detect_Side(50, 0);
-        printf("direction: %d\n", sentido);
-
-        if(sentido == right){
-            Spike_Turn_For_Degrees(der, 50, 70);
-            Spike_Center_Vehicle_Short();
-            Spike_Advance_For_Degrees(60, 600, -90);
-            angulo_correccion = Oradar_S2L_Wall_Slope(LEFT);
-            Spike_Reset_Gyro(angulo_correccion);
-            while (v < 11){
-            Oradar_S2L_Advance_Until_Right_Gap(60, 0);
-            Spike_Turn_For_Degrees(der, 50, 70);
-            Spike_Center_Vehicle_Short();
-            Spike_Advance_For_Degrees(60, 600, -90);
-            angulo_correccion = Oradar_S2L_Wall_Slope(LEFT);
-            Spike_Reset_Gyro(angulo_correccion);
-            v = v + 1;
-            }
-
-        }
-        else if (sentido == left)
-        {
-            Spike_Turn_For_Degrees(izq, 50, 70);
-            Spike_Center_Vehicle_Short();
-            Spike_Advance_For_Degrees(60, 600, 90);
-            angulo_correccion = Oradar_S2L_Wall_Slope(RIGHT);
-            Spike_Reset_Gyro(angulo_correccion);
-            while (v < 11){
-            Oradar_S2L_Advance_Until_Left_Gap(60, 0);
-            Spike_Turn_For_Degrees(izq, 50, 70);
-            Spike_Center_Vehicle_Short();
-            Spike_Advance_For_Degrees(60, 600, 90);
-            angulo_correccion = Oradar_S2L_Wall_Slope(RIGHT);
-            Spike_Reset_Gyro(angulo_correccion);
-            v = v + 1;
-            }
-        }
-    } 
+    Set_Heading_Gain(SPEED_FINISH);
     // Back in the starting section after 12 corners: stop with the front wall
     // at 1500 mm, i.e. in the middle of the 3000 mm side.
-    Oradar_S2L_Advance_Until_Distance(50, 0, 1500);
+    Oradar_S2L_Advance_Until_Distance(SPEED_FINISH, 0, 1500);
 
     // Previous ending (disabled): chose the stop distance from the start
     // position (distances measured before the first corner).
@@ -355,6 +419,8 @@ static int Recorrido(void){
 
     }*/
 
+    printf("run time: %.1f s from the start button to the stop\n",
+           std::chrono::duration<double>(std::chrono::steady_clock::now() - inicio).count());
     printf("finished");
     
     Rasp_Gpio_Clean();

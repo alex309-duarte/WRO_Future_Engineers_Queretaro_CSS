@@ -41,5 +41,6 @@ float Oradar_S2L_Degrees_To_Radians(float degrees);
 // Drives at vel % holding heading "referencia" (deg) until the front distance
 // is <= distancia_objetivo mm, then stops with "brake" (blocks).
 void Oradar_S2L_Advance_Until_Distance(int vel, int referencia, int distancia_objetivo, Brake_type brake);
+void Oradar_S2L_Backwards_Until_Distance(int vel, int referencia, int distancia_objetivo, Brake_type brake);
 
 #endif // _ORADAR_S2L_H

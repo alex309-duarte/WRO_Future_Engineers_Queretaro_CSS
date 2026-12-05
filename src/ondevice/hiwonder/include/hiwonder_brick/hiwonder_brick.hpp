@@ -224,6 +224,13 @@ public:
     // Sets the integrated yaw to yaw_deg.
     void reset_yaw(double yaw_deg = 0.0);
 
+    // Battery voltage in volts, as reported by the board about once per
+    // second (SYS frame, sub-command 0x04, uint16 millivolts). Blocks up to
+    // `timeout` for the first report; returns a negative value if none has
+    // arrived by then. About 4-5 V means the board is running on USB only.
+    double battery_voltage(std::chrono::milliseconds timeout =
+                               std::chrono::milliseconds(1500)) const;
+
     // The API exists in the client, but only answers once the extended
     // firmware is installed. motor_position_capabilities() is the runtime
     // check that avoids assuming the board was already updated.
@@ -273,11 +280,13 @@ private:
     mutable std::condition_variable imu_cv_;
     mutable std::condition_variable servo_cv_;
     mutable std::condition_variable motor_position_cv_;
+    mutable std::condition_variable battery_cv_;
     std::mutex write_mutex_;         // serialises whole frames on the port
     ImuSample imu_;
     BusServoFeedback bus_servo_;
     MotorPositionCapabilities motor_position_capabilities_;
     MotorPositionStatus motor_position_status_;
+    int battery_mv_ = -1;            // last battery report, -1 = none yet
     std::array<double, 3> gyro_bias_{{0.0, 0.0, 0.0}};   // °/s, from calibrate_gyro()
     std::chrono::steady_clock::time_point last_imu_time_{};  // for yaw integration dt
     std::vector<std::uint8_t> rx_buffer_;   // unparsed bytes (reader thread only)

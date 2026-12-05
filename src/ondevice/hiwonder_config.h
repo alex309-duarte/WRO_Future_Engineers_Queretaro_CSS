@@ -21,20 +21,26 @@
 // the lower position. CHECK: with the wheels lifted, the right position must
 // turn the wheels to the right.
 //
-// STEERING LIMIT: ±35° from centre; beyond the mechanical limit the wheel hits
+// STEERING LIMIT: ±40° from centre; beyond the mechanical limit the wheel hits
 // the chassis. Every steering command (PD, full-lock turns, centring) goes
 // through set_steering, which clamps to ±1 = these positions, so this is the
-// hard limit. 35° / 0.24 = 145.8 units; the cast truncates (145 = 34.8°).
+// hard limit. 40° / 0.24 = 166.7 units; the cast truncates (166 = 39.84°).
+// Measured 2026-12-04: the chassis stop on the left side is at position 927
+// (~42.5°).
 constexpr double        kGradosPorUnidadServo = 0.24;   // deg per servo unit
-constexpr double        kDireccionMaxGrados   = 45.0;   // deg, max steering angle
+constexpr double        kDireccionMaxGrados   = 40.0;   // deg, max steering angle
 constexpr std::uint16_t kDireccionRecorrido   =
-    static_cast<std::uint16_t>(kDireccionMaxGrados / kGradosPorUnidadServo);  // 145
+    static_cast<std::uint16_t>(kDireccionMaxGrados / kGradosPorUnidadServo);  // 166
 constexpr std::uint8_t  kServoDireccion     = 1;        // bus servo ID
-// Centre = wheels straight. 180° of the servo (180 / 0.24 = 750): the linkage
-// is assembled with the servo at this position so it lines up with the screws.
-constexpr std::uint16_t kDireccionCentro    = 750;
-constexpr std::uint16_t kDireccionDerecha   = kDireccionCentro - kDireccionRecorrido;  // 605
-constexpr std::uint16_t kDireccionIzquierda = kDireccionCentro + kDireccionRecorrido;  // 895
+// Centre = wheels straight. The linkage is assembled with the servo at 750
+// (180°, 180 / 0.24), but the robot really drives straight at ~759: measured
+// 2026-12-05 from 24k rows of 73 track logs (yaw rate vs steering, zero
+// rotation at 759.3; per-log median ~759.5). With 750 the right lock turned
+// ~2.2° more than the left one and left corners came out ~84 mm wider.
+// The left side (759 + 166 = 925) stays below the chassis stop at 927.
+constexpr std::uint16_t kDireccionCentro    = 759;
+constexpr std::uint16_t kDireccionDerecha   = kDireccionCentro - kDireccionRecorrido;  // 593
+constexpr std::uint16_t kDireccionIzquierda = kDireccionCentro + kDireccionRecorrido;  // 925
 constexpr std::uint16_t kDireccionMs        = 50;       // ms, servo move time per command
 static_assert(kDireccionRecorrido * kGradosPorUnidadServo <= kDireccionMaxGrados,
               "steering travel exceeds the maximum steering angle");
@@ -44,9 +50,9 @@ static_assert(kDireccionRecorrido * kGradosPorUnidadServo <= kDireccionMaxGrados
 // be remounted.
 static_assert(kDireccionCentro >= kDireccionRecorrido &&
               kDireccionCentro + kDireccionRecorrido <= 1000,
-              "kDireccionCentro does not leave ±35° inside 0..1000: remount the horn");
+              "kDireccionCentro does not leave ±40° inside 0..1000: remount the horn");
 // At startup the servo must already be inside [right, left] plus this margin
-// (21 units = ~5°, i.e. 584..916); otherwise Spike_Hiwonder_Init() refuses to
+// (21 units = ~5°, i.e. 572..946 around 593..925); otherwise Spike_Hiwonder_Init() refuses to
 // move it. Centring from outside the travel would drive the wheel into the
 // chassis.
 constexpr int kDireccionMargenArranque = 21;

@@ -52,11 +52,13 @@ void esperar_direccion(int direction, int tire_turn, bool await) {
 
 }  // namespace
 
-// Overload with `await`: optional steering wait, then the 4-argument
-// spike_compat turn (blocks until the gyro has turned `degrees`).
-void Spike_Turn_For_Degrees(int direction, int speed, float degrees, int tire_turn, bool await) {
+// Overload with `await`: optional steering wait, then the spike_compat turn
+// (blocks until the gyro has turned `degrees`; in reverse it also stops early
+// if the rear distance drops to rear_distance_mm, 0 = no rear check).
+void Spike_Turn_For_Degrees(int direction, int speed, float degrees, int tire_turn, bool await,
+                            int rear_distance_mm) {
     esperar_direccion(direction, tire_turn, await);
-    Spike_Turn_For_Degrees(direction, speed, degrees, tire_turn);
+    Spike_Turn_For_Degrees(direction, speed, degrees, tire_turn, rear_distance_mm);
 }
 
 // Overload with `await`: optional steering wait, then the 4-argument

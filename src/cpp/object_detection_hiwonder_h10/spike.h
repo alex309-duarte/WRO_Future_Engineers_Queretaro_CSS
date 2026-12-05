@@ -45,7 +45,8 @@ int Spike_Reto2_Init(void);
 // `degrees` (deg) at `speed` (%), with steering `tire_turn` (hub units) to
 // side `direction` (1 = right, -1 = left). With await = true the steering
 // reaches its position before the drive motor starts. Blocks until done.
-void Spike_Turn_For_Degrees(int direction, int speed, float degrees, int tire_turn, bool await);
+void Spike_Turn_For_Degrees(int direction, int speed, float degrees, int tire_turn, bool await,
+                            int rear_distance_mm = 0);
 void Spike_Small_Turn(int direction, int speed, float degrees, int tire_turn, bool await);
 
 // Drives `distance` millimetres while holding heading `reference` (deg),
