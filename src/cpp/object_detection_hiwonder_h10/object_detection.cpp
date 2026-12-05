@@ -52,23 +52,20 @@
 #define SPEED_CUBOS_ALL_CASES 60
 #define SPEED_PARKING 40
 
-#define SPEED_DECISION_MIDDLE_TURN   60
+#define SPEED_DECISION_MIDDLE_TURN   70
 #define SPEED_DECISION_MIDDLE_FORDWARD 70
 // Distances to the front wall (mm) at which the robot stops in the corner:
 // first stop, where the pillar colour is read (also used when a red pillar
 // follows a red one); no pillar in the corner; green pillar after a red one
 // in a normal section and in the parking section.
-// Corner wall offsets, steering centre 759 (2026-12-05). Base values tuned with the
-// old centre 750 (1150/790/520/700/1100) + 16 mm: the right corner turn now has a
-// radius of ~208 mm instead of ~192 mm, so it travels 16 mm more forward.
-#define WALL_OFFSET_INIT_CORNER_CASE_CLOCKWISE 1166
-#define WALL_OFFSET_CENTER_WALL_CLOCKWISE 806
-#define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_NORMAL_SECTION 536
-#define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_PARKING_SECTION 716
-#define WALL_OFFSET_RED_CUBE_CLOCKWISE 1116
+#define WALL_OFFSET_INIT_CORNER_CASE_CLOCKWISE 1110
+#define WALL_OFFSET_CENTER_WALL_CLOCKWISE 835
+#define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_NORMAL_SECTION 565
+#define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_PARKING_SECTION 745
+#define WALL_OFFSET_RED_CUBE_CLOCKWISE 1100
 
 /* MACROS SECOND CUBE */
-#define SECOND_CUBE_SECURE_DISTANCE 420 /* distance in mm */
+#define SECOND_CUBE_SECURE_DISTANCE 400 /* distance in mm */
 #define MIDDLE_CUBE_SAFE_DISTANCE 400 /* distance in mm */
 
 #define FIRST_CUBE_SAFE_DISTANCE_GREEN 400 /* distance in mm */
@@ -93,25 +90,20 @@
 // first stop, where the pillar colour is read (also used when a green pillar
 // follows a green one); no pillar in the corner; red pillar after a green one
 // in a normal section and in the parking section.
-// Corner wall offsets, steering centre 759 (2026-12-05). Same base as clockwise
-// (1150/790/520/700/1100) + 49 mm: measured from the logs, a left corner travels
-// 67 mm more than a right one (lidar trigger -> final position, entry at speed 60);
-// with centre 759 the left radius drops from ~247 to ~229 mm (-18 mm) and the
-// right one grows +16 mm, so the difference left is 67 - 18 = 49 mm.
-#define WALL_OFFSET_INIT_CORNER_CASE_COUNTERCLOCKWISE 1199
-#define WALL_OFFSET_CENTER_WALL_COUNTERCLOCKWISE 839
-#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_NORMAL_SECTION 569
-#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION 749
-#define WALL_OFFSET_GREEN_CUBE_COUNTERCLOCKWISE 1149
+#define WALL_OFFSET_INIT_CORNER_CASE_COUNTERCLOCKWISE 1110
+#define WALL_OFFSET_CENTER_WALL_COUNTERCLOCKWISE 830
+#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_NORMAL_SECTION 565
+#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION 745
+#define WALL_OFFSET_GREEN_CUBE_COUNTERCLOCKWISE 1100
 
 /* MACROS SECOND CUBE */
 #define SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING 650
-#define SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE 420 /* distance in mm */
-#define MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE 400 /* distance in mm */
+#define SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE 400 /* distance in mm */
+#define MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE 380 /* distance in mm */
 
 /* First pillar: inverted with respect to the clockwise run (green is the far one) */
 #define FIRST_CUBE_SAFE_DISTANCE_GREEN_COUNTERCLOCKWISE 2500 /* distance in mm */
-#define FIRST_CUBE_SAFE_DISTANCE_RED_COUNTERCLOCKWISE 400 /* distance in mm */
+#define FIRST_CUBE_SAFE_DISTANCE_RED_COUNTERCLOCKWISE 380 /* distance in mm */
 
 #define CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE            42
 #define CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE  10
@@ -610,6 +602,17 @@ static void Esperar_Robot_Quieto(const char *donde){
                 quieto_ms >= 300 ? "" : " (it did not settle: measuring anyway)");
 }
 
+// Hiwonder: the robot does not travel exactly where the lidar says it points.
+// Measured 2026-12-05 on 159 straight segments of the logs (distance to the
+// side walls vs distance travelled): with the IMU and the walls both at 0 deg,
+// the robot moves +2.0 deg to the LEFT (left wall +2.1, right wall +1.9, the
+// same at every speed and with the steering centre at 750 or 759), ~35 mm per
+// metre. It is either the lidar mounted ~2 deg rotated or the rear axle ~2 deg
+// twisted; the data cannot tell which. Adding this offset to every gyro reset
+// taken from the walls makes yaw 0 = "travelling parallel to the walls"
+// (the robot points 2 deg to the right of the walls and travels parallel).
+constexpr float kDesvioAvanceDeg = 2.0f;
+
 // Hiwonder: tilt of the robot used to correct the gyroscope, taken as the
 // median of the walls in view (front, right, left, behind) instead of a
 // single wall. Log of 2026-11-16 (rumbo_log_20261116_194238.csv): with the
@@ -632,14 +635,14 @@ static float Inclinacion_Por_Consenso(const char *donde, float propia){
         std::printf(" %s %.2f", nombres[i], t);
     }
     if (vals.size() < 2) {
-        std::printf(" -> fewer than 2 walls, using %.2f\n", propia);
-        return propia;
+        std::printf(" -> fewer than 2 walls, using %.2f + travel offset %.2f\n", propia, kDesvioAvanceDeg);
+        return propia + kDesvioAvanceDeg;
     }
     std::sort(vals.begin(), vals.end());
     const size_t n = vals.size();
     const float mediana = (n % 2) ? vals[n / 2] : 0.5f * (vals[n / 2 - 1] + vals[n / 2]);
-    std::printf(" -> median %.2f (single-wall value: %.2f)\n", mediana, propia);
-    return mediana;
+    std::printf(" -> median %.2f (single-wall value: %.2f) + travel offset %.2f\n", mediana, propia, kDesvioAvanceDeg);
+    return mediana + kDesvioAvanceDeg;
 }
 
 // Returns the index of the largest value in arr[0..n-1] (first one on ties), or -1
@@ -1691,7 +1694,16 @@ static void *Obstacle_Challenge_Impl(void *arg){
     } else {
     usleep(200000); // let the gyro reset settle (200 ms)
     float slope = Slope(front);
-    Spike_Reset_Gyro(0);
+    // Start heading from the walls (2026-12-05: the robot sat at -2.7 deg in the
+    // parking lot and the old reset to 0 sent the first section off by that much
+    // plus the travel offset). If the walls give something implausible (the hand
+    // that pressed the button in the lidar plane), keep 0 + the travel offset.
+    float inicio_deg = Inclinacion_Por_Consenso("inicio", Inclinacion_Pared_Deg(front, slope));
+    if (std::fabs(inicio_deg - kDesvioAvanceDeg) > 8.0f) {
+        std::printf("inicio: wall tilt %.2f is implausible, using the travel offset only\n", inicio_deg - kDesvioAvanceDeg);
+        inicio_deg = kDesvioAvanceDeg;
+    }
+    Spike_Reset_Gyro(inicio_deg);
     Spike_Center_Vehicle_Short();
 
     // Hiwonder: wait up to 2 s for one side to open (> 600 mm). With the lidar
@@ -1774,14 +1786,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
     Spike_Center_Vehicle_Short();
     Spike_Coast_Motors();*/
 
-    /*Spike_Turn_For_Degrees(left, SPEED_CUBOS_ALL_CASES, 42, 35);
-    Spike_Center_Vehicle_Short();
-    Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES, 300 , 55, FIRST_CUBE_SAFE_DISTANCE_GREEN);
-    Spike_Small_Turn(right, SPEED_CUBOS_ALL_CASES, 10, 35);
-    Spike_Center_Vehicle_Short();
 
-    
-    usleep(50000000); */
     // Driving direction. The robot starts in the parking lot, which lies along the
     // outer wall: if the open lane (more than 600 mm free) is on the right, the lap is
     // clockwise; if it is on the left, counterclockwise.
@@ -1946,15 +1951,12 @@ static void *Obstacle_Challenge_Impl(void *arg){
             Spike_Advance_For_Degrees(-30,200,90);
             Spike_Break_Motors();
         }*/
-        usleep(1000000);
-        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
-        usleep(1000000);
-        cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
-        usleep(1000000);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
-        cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case, true, true);
+        cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
+        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
+        cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case, true);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case,true);
         printf("lap 1 finished");
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
@@ -1965,7 +1967,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case,true);
         printf("lap 2 finished");
-        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case,true);
+        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
@@ -1980,14 +1982,14 @@ static void *Obstacle_Challenge_Impl(void *arg){
         // Final parking (counterclockwise). A green last pillar needs the same
         // repositioning as red in the clockwise branch, mirrored.
         if(cubo_temp == light_green){
-            Oradar_S2L_Advance_Until_Distance(19, 0, 1600, Hold);
+            Oradar_S2L_Advance_Until_Distance(19, 0, 1500, Hold);
             Spike_Turn_For_Degrees(right, 23, 85, 40, true);
             Spike_Center_Vehicle();
             Oradar_S2L_Advance_Until_Distance(17, -90, 630, Hold);
 
             Spike_Reset_Gyro(0);
             usleep(100000);
-            Spike_Turn_For_Degrees(left, 19, 80, 45, true);
+            Spike_Turn_For_Degrees(left, 19, 86, 45, true);
             Spike_Center_Vehicle();
             float slope_final = Slope(front);
             Spike_Reset_Gyro(slope_final);
@@ -2023,39 +2025,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
         }else{
             Spike_Reset_Gyro(0);
         }*/
-        usleep(100000);
-        // Creep forward at heading -10 deg until the right-side reading
-        // lidar_shared_buffer[0] is <= 160 mm, approach the front wall to 300 mm,
-        // then reverse 740 hub degrees and back into the lot with a reverse S-turn.
-        float distance_to_right = 1000;
-        distance_to_right = lidar_shared_buffer[0];;
-        while(distance_to_right > 160){
-            Spike_Forward(17, -10);
-            distance_to_right = lidar_shared_buffer[0];;
-            usleep(1000);
-        }
-        Oradar_S2L_Advance_Until_Distance(19, 0, 300, Hold);
-        Spike_Reset_Gyro(0);
-        usleep(100000);
-        Spike_Advance_For_Degrees(-19,740,0);
-        Spike_Turn_For_Degrees(left, -19,52,45, true);
-        Spike_Center_Vehicle();
-        Spike_Reset_Gyro(0);
-        usleep(100000);
-        Spike_Turn_For_Degrees(right, -19, 100, 45, true);
-        Spike_Center_Vehicle();
-        usleep(200000);
-        Spike_Advance_For_Degrees(-19,390,90);
-        Spike_Break_Motors();
-        Spike_Reset_Gyro(0);
-        usleep(100000); 
-        Spike_Turn_For_Degrees(left, -19,28,45, true);
-        Spike_Hold_Motors();
-        Spike_Reset_Gyro(0);
-        usleep(100000);
-        Spike_Turn_For_Degrees(right, 15, -15, 45, true);
-        Spike_Center_Vehicle();
-
+        
         
 
     }
@@ -2834,7 +2804,7 @@ Color_traffic_light esquivar_cubos_1(bool parking, bool corner_parking){
         {
         Spike_Turn_For_Degrees(left, SPEED_CUBOS_ALL_CASES, CUBE_DODGE_TURN_DEG, TIRE_TURN_CUBES);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES, 300 , 55, FIRST_CUBE_SAFE_DISTANCE_GREEN);
+        Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES, 55, FIRST_CUBE_SAFE_DISTANCE_GREEN, Hold);
         Spike_Small_Turn(right, SPEED_CUBOS_ALL_CASES, CUBE_DODGE_RETURN_HEADING_DEG, TIRE_TURN_CUBES);
         Spike_Center_Vehicle_Short();
         }
@@ -2859,7 +2829,7 @@ Color_traffic_light esquivar_cubos_1(bool parking, bool corner_parking){
         printf("cubo rojo\n");
         Spike_Turn_For_Degrees(right, corner_parking ? SPEED_PARKING : SPEED_CUBOS_ALL_CASES, CUBE_DODGE_TURN_DEG, TIRE_TURN_CUBES);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(corner_parking ? SPEED_PARKING : SPEED_CUBOS_ALL_CASES, 300 , -55, FIRST_CUBE_SAFE_DISTANCE_RED);
+        Oradar_S2L_Advance_Until_Side_Distance(corner_parking ? SPEED_PARKING : SPEED_CUBOS_ALL_CASES, -55, FIRST_CUBE_SAFE_DISTANCE_RED, Hold);
         Spike_Small_Turn(left, corner_parking ? SPEED_PARKING : SPEED_CUBOS_ALL_CASES, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG), TIRE_TURN_CUBES);
         Spike_Center_Vehicle_Short();
 
@@ -2931,7 +2901,7 @@ Color_traffic_light esquivar_cubos_2( Color_traffic_light past_cube, bool parkin
 
                 Spike_Turn_For_Degrees(left, SPEED_CUBOS_ALL_CASES, CUBE_DODGE_TURN_DEG, TIRE_TURN_CUBES);
                 Spike_Center_Vehicle_Short();
-                Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES, 750 , 55, SECOND_CUBE_SECURE_DISTANCE);
+                Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES, 55, SECOND_CUBE_SECURE_DISTANCE, Hold);
                 Spike_Small_Turn(right, SPEED_CUBOS_ALL_CASES, CUBE_DODGE_RETURN_HEADING_DEG, TIRE_TURN_CUBES);
                 Spike_Center_Vehicle_Short();
                 Spike_Coast_Motors();
@@ -2984,7 +2954,7 @@ Color_traffic_light esquivar_cubos_2( Color_traffic_light past_cube, bool parkin
 
                 Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES, CUBE_DODGE_TURN_DEG, TIRE_TURN_CUBES);
                 Spike_Center_Vehicle_Short();
-                Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES, 700 , -55, SECOND_CUBE_SECURE_DISTANCE);
+                Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES, -55, SECOND_CUBE_SECURE_DISTANCE, Hold);
                 Spike_Small_Turn(left, SPEED_CUBOS_ALL_CASES, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG), TIRE_TURN_CUBES);
                 Spike_Center_Vehicle_Short();
                 Spike_Coast_Motors();
@@ -3109,7 +3079,7 @@ Color_traffic_light esquivar_cubos_middle(bool parking){
 
         Spike_Turn_For_Degrees(left, SPEED_CUBOS_ALL_CASES, CUBE_DODGE_TURN_DEG, TIRE_TURN_CUBES);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES, 100 , 55, MIDDLE_CUBE_SAFE_DISTANCE);
+        Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES, 55, MIDDLE_CUBE_SAFE_DISTANCE, Hold);
         Spike_Small_Turn(right, SPEED_CUBOS_ALL_CASES, CUBE_DODGE_RETURN_HEADING_DEG, TIRE_TURN_CUBES);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
@@ -3122,7 +3092,7 @@ Color_traffic_light esquivar_cubos_middle(bool parking){
 
         Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES, CUBE_DODGE_TURN_DEG, TIRE_TURN_CUBES);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES, 100 , -55, MIDDLE_CUBE_SAFE_DISTANCE);
+        Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES, -55, MIDDLE_CUBE_SAFE_DISTANCE, Hold);
         Spike_Small_Turn(left, SPEED_CUBOS_ALL_CASES, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG), TIRE_TURN_CUBES);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
@@ -3397,7 +3367,7 @@ Color_traffic_light esquivar_cubos_1_counterclockwise(bool parking, bool corner_
         printf("cubo verde\n");
         Spike_Turn_For_Degrees(left, corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 150 , 55, FIRST_CUBE_SAFE_DISTANCE_GREEN_COUNTERCLOCKWISE);
+        Oradar_S2L_Advance_Until_Side_Distance(corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 55, FIRST_CUBE_SAFE_DISTANCE_GREEN_COUNTERCLOCKWISE, Hold);
         Spike_Small_Turn(right, corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
     }
@@ -3496,7 +3466,7 @@ Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_
 
                 Spike_Turn_For_Degrees(left, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
                 Spike_Center_Vehicle_Short();
-                Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 750 , 55, SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE);
+                Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 55, SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE, Hold);
                 Spike_Small_Turn(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
                 Spike_Center_Vehicle_Short();
                 Spike_Coast_Motors();
@@ -3567,7 +3537,7 @@ Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_
                     //usleep(10000000);
                     Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
                     Spike_Center_Vehicle_Short();
-                    Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 600 , -55, SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING);
+                    Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, -55, SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING, Hold);
                     Spike_Small_Turn(left, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE), TIRE_TURN_CUBES_COUNTERCLOCKWISE);
                     Spike_Center_Vehicle_Short();
                     Spike_Coast_Motors();
@@ -3581,7 +3551,7 @@ Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_
                 {
                     Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
                     Spike_Center_Vehicle_Short();
-                    Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 700 , -55, SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE);
+                    Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, -55, SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE, Hold);
                     Spike_Small_Turn(left, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE), TIRE_TURN_CUBES_COUNTERCLOCKWISE);
                     Spike_Center_Vehicle_Short();
                     Spike_Coast_Motors();
@@ -3670,7 +3640,7 @@ Color_traffic_light esquivar_cubos_middle_counterclockwise(bool parking){
 
         Spike_Turn_For_Degrees(left, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 100 , 55, MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE);
+        Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 55, MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE, Hold);
         Spike_Small_Turn(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
@@ -3685,7 +3655,7 @@ Color_traffic_light esquivar_cubos_middle_counterclockwise(bool parking){
         {
         Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 100 , -55, MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE);
+        Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, -55, MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE, Hold);
         Spike_Small_Turn(left, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE), TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();

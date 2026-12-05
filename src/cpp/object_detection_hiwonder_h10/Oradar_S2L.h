@@ -42,5 +42,10 @@ float Oradar_S2L_Degrees_To_Radians(float degrees);
 // is <= distancia_objetivo mm, then stops with "brake" (blocks).
 void Oradar_S2L_Advance_Until_Distance(int vel, int referencia, int distancia_objetivo, Brake_type brake);
 void Oradar_S2L_Backwards_Until_Distance(int vel, int referencia, int distancia_objetivo, Brake_type brake);
+// Drives at vel % holding heading "referencia" (deg) until the distance to the
+// side wall is <= distancia_objetivo mm, then stops with "brake". The side is
+// the sign of referencia (> 0 left, <= 0 right) and the ray is compensated
+// with the yaw so it stays perpendicular to that wall. No time cap.
+void Oradar_S2L_Advance_Until_Side_Distance(int vel, int referencia, int distancia_objetivo, Brake_type brake);
 
 #endif // _ORADAR_S2L_H
