@@ -109,6 +109,17 @@ int Spike_Hiwonder_Init(void) {
         Parada_Emergencia_Instalar(g_brick->device().c_str(), kServoDireccion,
                                    kSoltarDireccionAlParar);
 
+        // The board reports the battery about once per second; wait for the
+        // first report. Informative only: nothing is refused on a low value.
+        const double bateria = g_brick->battery_voltage(std::chrono::milliseconds(1500));
+        if (bateria < 0.0) {
+            std::printf("Battery: no report from the board\n");
+        } else if (bateria < 6.0) {
+            std::printf("Battery: %.2f V (USB power only? the motors need the battery)\n", bateria);
+        } else {
+            std::printf("Battery: %.2f V\n", bateria);
+        }
+
         // The drive relies on firmware position control of M4 (pos-v8).
         const auto caps = g_brick->motor_position_capabilities();
         if (!caps.valid || !(caps.motor_mask & (1U << g_brick->position_motor_id()))) {
@@ -120,7 +131,7 @@ int Spike_Hiwonder_Init(void) {
         // the steering travel, centring it would rotate it past the limit and
         // break the linkage (this happened with the centre at 500 and the
         // servo assembled at ~0). Allowed: [right - margin, left + margin],
-        // 584..916 with the current hiwonder_config.h.
+        // 563..955 with the current hiwonder_config.h.
         const auto actual = g_brick->read_bus_servo_position(
             kServoDireccion, std::chrono::milliseconds(800));
         const int minimo = std::min(kDireccionDerecha, kDireccionIzquierda) - kDireccionMargenArranque;

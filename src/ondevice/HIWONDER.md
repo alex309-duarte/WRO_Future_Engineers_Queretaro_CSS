@@ -49,9 +49,10 @@ correct side.
    right (clockwise seen from above): the yaw must **decrease**, as on the
    hub. The challenge depends on this: after turning right it continues with
    reference -90.
-2. **Steering side.** Commanded to the right position (605, `kDireccionDerecha`
-   in `hiwonder_config.h`), the wheels must point to the **right**; 750 (180°)
-   is the centre.
+2. **Steering side.** Commanded to the right position (584, `kDireccionDerecha`
+   in `hiwonder_config.h`), the wheels must point to the **right**; 759
+   (`kDireccionCentro`, measured straight; the horn is assembled at 750) is the
+   centre.
 3. **Distance.** `Spike_Advance_For_Degrees(100, 1350, 0)` must cover the same
    distance as with the hub. If it does not, adjust `kGradosSpikeATicks`.
 

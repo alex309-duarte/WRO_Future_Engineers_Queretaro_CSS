@@ -32,7 +32,7 @@ struct Estado {
     std::int32_t ultimo_avance_ticks = 0;  // last move_motor_relative() delta
     int paradas = 0;                   // number of stop_all() calls
     int holds = 0;                     // number of hold_motor_position() calls
-    std::int16_t posicion_servo = 750;  // what read_bus_servo_position returns (= kDireccionCentro)
+    std::int16_t posicion_servo = 759;  // what read_bus_servo_position returns (= kDireccionCentro)
     bool servo_responde = true;        // false = servo reply marked invalid
 };
 

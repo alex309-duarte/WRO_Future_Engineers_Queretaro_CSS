@@ -191,6 +191,7 @@ void test_tope_de_velocidad() {
 
 int main() {
     std::printf("Obstacle Challenge tests on the Hiwonder board (fake board)\n");
+    setenv("WRO_SPIKE_LOG", "0", 1);   // no IMU/lidar log file from the tests
     test_init();
     test_init_falla_si_falla_el_reto1();
     test_giro_con_await();

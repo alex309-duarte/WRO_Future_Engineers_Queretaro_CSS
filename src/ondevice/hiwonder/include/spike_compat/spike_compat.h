@@ -150,7 +150,11 @@ void  Spike_Reset_Gyro(float degrees);
 float Spike_Get_Gyro(void);
 // Blocking turn: steers to tire_turn in `direction` (+1 / -1), drives at
 // `speed` and stops when |yaw| reaches `degrees`; then COAST and HOLD.
-void  Spike_Turn_For_Degrees(int direction, int speed, float degrees, int tire_turn);
+// rear_distance_mm > 0 with negative speed (reverse): also stops before
+// reaching `degrees` once the rear lidar distance (scan index 90) is
+// <= rear_distance_mm. 0 (default) = no rear check.
+void  Spike_Turn_For_Degrees(int direction, int speed, float degrees, int tire_turn,
+                             int rear_distance_mm = 0);
 // Like ag()/ag_u() on the hub: the sign of speed gives the direction (reverse
 // if negative) and degrees the magnitude.
 void  Spike_Advance_For_Degrees(int speed, int degrees, int reference);
