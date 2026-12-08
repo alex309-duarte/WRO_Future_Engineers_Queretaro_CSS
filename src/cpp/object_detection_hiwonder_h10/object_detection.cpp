@@ -59,10 +59,10 @@
 // follows a red one); no pillar in the corner; green pillar after a red one
 // in a normal section and in the parking section.
 #define WALL_OFFSET_INIT_CORNER_CASE_CLOCKWISE 1110
-#define WALL_OFFSET_CENTER_WALL_CLOCKWISE 835
-#define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_NORMAL_SECTION 565
-#define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_PARKING_SECTION 745
-#define WALL_OFFSET_RED_CUBE_CLOCKWISE 1100
+#define WALL_OFFSET_CENTER_WALL_CLOCKWISE 735
+#define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_NORMAL_SECTION 470
+#define WALL_OFFSET_GREEN_CUBE_CLOCKWISE_PARKING_SECTION 670
+#define WALL_OFFSET_RED_CUBE_CLOCKWISE 1060
 
 /* MACROS SECOND CUBE */
 #define SECOND_CUBE_SECURE_DISTANCE 400 /* distance in mm */
@@ -79,7 +79,7 @@
 //COUNTERCLOCK WISE
 #define TIRE_TURN_CUBES_COUNTERCLOCKWISE 35
 
-#define SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD 60
+#define SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD 80
 #define SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING 40
 #define SPEED_CORNER_CASE_COUNTERCLOCKWISE_ROUND 60
 
@@ -91,16 +91,17 @@
 // follows a green one); no pillar in the corner; red pillar after a green one
 // in a normal section and in the parking section.
 #define WALL_OFFSET_INIT_CORNER_CASE_COUNTERCLOCKWISE 1110
-#define WALL_OFFSET_CENTER_WALL_COUNTERCLOCKWISE 830
-#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_NORMAL_SECTION 565
-#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION 745
-#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION_THREE_LAPS 600
-#define WALL_OFFSET_GREEN_CUBE_COUNTERCLOCKWISE 1100
+#define WALL_OFFSET_CENTER_WALL_COUNTERCLOCKWISE 735
+#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_NORMAL_SECTION 470
+#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION 670
+#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION_THREE_LAPS 550
+#define WALL_OFFSET_GREEN_CUBE_COUNTERCLOCKWISE 1110
 
 /* MACROS SECOND CUBE */
 #define SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING 650
 #define SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE 400 /* distance in mm */
 #define MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE 380 /* distance in mm */
+#define MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING 320 /* distance in mm */
 
 /* First pillar: inverted with respect to the clockwise run (green is the far one) */
 #define FIRST_CUBE_SAFE_DISTANCE_GREEN_COUNTERCLOCKWISE 2500 /* distance in mm */
@@ -576,7 +577,7 @@ void calculte_angle_section_start_counterclockwise_chr(Color_traffic_light traff
 Color_traffic_light esquivar_cubos_1_counterclockwise(bool parking = false, bool corner_parking = false);
 Color_traffic_light esquivar_cubos_2_counterclockwise(Color_traffic_light past_cube, bool parking = false);
 Color_traffic_light Corner_Case_counterclockwise(Color_traffic_light past_cube, bool *middle_cube, bool parking = false, bool corner_parking = false);
-Color_traffic_light esquivar_cubos_middle_counterclockwise(bool parking = false);
+Color_traffic_light esquivar_cubos_middle_counterclockwise(bool parking = false, bool corner_parking = false);
 Color_traffic_light Desicion_counterclockwise(Color_traffic_light past_cube, bool middle_cube, bool parking = false, bool corner_parking = false);
 Color_traffic_light Desicion_before_parking_counterclockwise(Color_traffic_light past_cube, bool middle_cube);
 Color_traffic_light estacionamiento_counterclockwise(void);
@@ -1295,16 +1296,16 @@ void postprocess_callback(
                          b.y_min <= kCuboBorde || b.y_max >= 1.0f - kCuboBorde;
         // Surprise rule (see Leer_Cubo_Estable): not for boxes cut by the edge.
         obs.flip = Regla_Sorpresa_Activa() && !obs.toca_borde &&
-                   (obs.proporcion < 1.5f || obs.proporcion > 2.3f);
+                   (obs.proporcion < 1.5f || obs.proporcion > 2.4f);
 
         nuevo.middle_point_x = obs.x;
         nuevo.middle_point_y = (b.y_min + b.y_max) / 2.0f;
         nuevo.light_color = obs.flip ? Color_Contrario(obs.color) : obs.color;
         nuevo.confidence = b.score;
         nuevo.area = mejor_area;
-        printf(" color = %d, area = %f, middle point = (%f, %f), confidence = %f, ratio = %f\n",
+        /*printf(" color = %d, area = %f, middle point = (%f, %f), confidence = %f, ratio = %f\n",
             nuevo.light_color, nuevo.area, nuevo.middle_point_x, nuevo.middle_point_y, nuevo.confidence,
-            obs.proporcion);
+            obs.proporcion);*/
     }
     else{
         //printf("color: %d\n", nuevo.light_color);
@@ -1804,6 +1805,11 @@ static void *Obstacle_Challenge_Impl(void *arg){
     printf("angle: %f, hypotenuse: %f\n",angle_to_wall, hypotenuse);
     usleep(5000000);*/
 
+    /*bool corner_parking = false;
+    Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION, Hold);
+    Spike_Turn_For_Degrees(left, corner_parking ? SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_ROUND, 75, TIRE_TURN,true);
+    usleep(5000000);*/
+    
     /*Spike_Turn_For_Degrees(left, 70, 7, 35);
     Spike_Center_Vehicle_Short();
     Spike_Advance_For_distance(70, 400 , 15);
@@ -1829,7 +1835,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case ,true, true);
-        /*cubo_temp = Desicion(cubo_temp, is_middle_case,true);
+        cubo_temp = Desicion(cubo_temp, is_middle_case,true);
         printf("lap 1 finished");
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
@@ -1846,7 +1852,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
         cubo_temp = Desicion(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case(cubo_temp, &is_middle_case);
         cubo_temp = Desicion(cubo_temp, is_middle_case);
-        cubo_temp = Corner_Case(cubo_temp, &is_middle_case,true);*/
+        cubo_temp = Corner_Case(cubo_temp, &is_middle_case,true);
         cubo_temp = Desicion_before_parking(cubo_temp, is_middle_case);
     
 
@@ -1974,6 +1980,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
         cubo_temp1 = estacionamiento_counterclockwise();
         cubo_temp = Corner_Case_counterclockwise(cubo_temp1, &is_middle_case);
         if(cubo_temp1 == light_red){
+            printf("RETROCEDIENDO\n");
             Spike_Advance_For_Degrees(-30,200,90);
             Spike_Break_Motors();
         }
@@ -1982,19 +1989,29 @@ static void *Obstacle_Challenge_Impl(void *arg){
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
-        cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case, true);
-        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case,true);
+        cubo_temp1 = Corner_Case_counterclockwise(cubo_temp, &is_middle_case, true);
+        cubo_temp = Desicion_counterclockwise(cubo_temp1, is_middle_case,true);
         printf("lap 1 finished");
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
+        if(cubo_temp1 == light_red){
+            printf("RETROCEDIENDO\n");
+            Spike_Advance_For_Degrees(-30,200,90);
+            Spike_Break_Motors();
+        }
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
-        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case,true);
+        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case,true);
         printf("lap 2 finished");
-        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
-        cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
+        cubo_temp1 = Desicion_counterclockwise(cubo_temp, is_middle_case, true);
+        cubo_temp = Corner_Case_counterclockwise(cubo_temp1, &is_middle_case);
+        if(cubo_temp1 == light_red){
+            printf("RETROCEDIENDO\n");
+            Spike_Advance_For_Degrees(-30,200,90);
+            Spike_Break_Motors();
+        }
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
@@ -2011,16 +2028,17 @@ static void *Obstacle_Challenge_Impl(void *arg){
             Oradar_S2L_Advance_Until_Distance(19, 0, 1500, Hold);
             Spike_Turn_For_Degrees(right, 23, 85, 40, true);
             Spike_Center_Vehicle();
-            Oradar_S2L_Advance_Until_Distance(17, -90, 630, Hold);
-
-            Spike_Reset_Gyro(0);
+            Oradar_S2L_Advance_Until_Distance(17, -90, 565, Hold);
+            Spike_Small_Turn(left, 20, 5, 45);
+            Spike_Center_Vehicle_Short();
+            /*Spike_Reset_Gyro(0);
             usleep(100000);
             Spike_Turn_For_Degrees(left, 19, 86, 45, true);
             Spike_Center_Vehicle();
             float slope_final = Slope(front);
             Spike_Reset_Gyro(slope_final);
-            usleep(500000);
-            Oradar_S2L_Advance_Until_Distance(25, (0), 970, Hold);
+            usleep(500000);*/
+            Oradar_S2L_Advance_Until_Distance(25, (0), 950, Hold);
             usleep(500000);
             Spike_Turn_For_Degrees(right, -19, 45, 45, true);
             Spike_Center_Vehicle();
@@ -2039,9 +2057,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
         }
         else if(cubo_temp == light_red)
         {
-            float slope_final = Slope(front);
-            Spike_Reset_Gyro(slope_final);
-            usleep(500000);
+            Oradar_S2L_Advance_Until_Distance(70, 0, 1300, Coast);
             Oradar_S2L_Advance_Until_Distance(25, 0, 950, Hold);
             usleep(500000);
             Spike_Turn_For_Degrees(right, -19, 45, 45, true);
@@ -3071,23 +3087,23 @@ Color_traffic_light Corner_Case(Color_traffic_light past_cube, bool *middle_cube
         printf("green in the corner\n");
         if(parking == false){
             printf("normal section\n");
-            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_CLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_CLOCKWISE_FORWARD, 0, WALL_OFFSET_GREEN_CUBE_CLOCKWISE_NORMAL_SECTION, Hold); 
+            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_CLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_CLOCKWISE_FORWARD, 0, WALL_OFFSET_GREEN_CUBE_CLOCKWISE_NORMAL_SECTION, Hold, true); 
         }
         else{
             printf("entering the parking section\n");
-            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_CLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_CLOCKWISE_FORWARD, 0, WALL_OFFSET_GREEN_CUBE_CLOCKWISE_PARKING_SECTION, Hold);
+            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_CLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_CLOCKWISE_FORWARD, 0, WALL_OFFSET_GREEN_CUBE_CLOCKWISE_PARKING_SECTION, Hold, true);
         }
     }
     else if((cube == light_red) && (past_cube == light_red))
     {
         printf("red in the corner\n");
-        Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_CLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_CLOCKWISE_FORWARD, 0, WALL_OFFSET_RED_CUBE_CLOCKWISE, Hold);
+        Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_CLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_CLOCKWISE_FORWARD, 0, WALL_OFFSET_RED_CUBE_CLOCKWISE, Hold, true);
     }
     
     else{
         printf("nothing in the corner\n");
         is_corner_cube = false;
-        Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_CLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_CLOCKWISE_FORWARD, 0, WALL_OFFSET_CENTER_WALL_CLOCKWISE, Hold);
+        Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_CLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_CLOCKWISE_FORWARD, 0, WALL_OFFSET_CENTER_WALL_CLOCKWISE, Hold, true);
         if(past_cube == light_green){
             *middle_cube = false;
         }
@@ -3428,6 +3444,7 @@ Color_traffic_light esquivar_cubos_1_counterclockwise(bool parking, bool corner_
         {
         Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
+        Oradar_S2L_Advance_Until_Side_Distance(corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, -55, FIRST_CUBE_SAFE_DISTANCE_RED_COUNTERCLOCKWISE, Hold);
         //Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 150 , -55, FIRST_CUBE_SAFE_DISTANCE_RED_COUNTERCLOCKWISE);
         Spike_Small_Turn(left, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE), TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
@@ -3503,12 +3520,7 @@ Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_
                 }
                 else{
                     //FALTA PROBAR
-                    printf("2 red cubes in a row in parking seccion\n");
-                    Oradar_S2L_Advance_Until_Distance(70, 0, 1150, Coast);
-                    Oradar_S2L_Advance_Until_Distance(40, 0, 1070, Hold);
-                    Spike_Turn_For_Degrees(right, 23, 45, 40);
-                    Spike_Small_Turn(left, 23, 5, 40);
-                    Spike_Center_Vehicle_Short();
+                    Oradar_S2L_Advance_Until_Distance(70, 0, 1150, Hold);
                     
                 }
                 
@@ -3567,6 +3579,7 @@ Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_
             }
             else
             {
+                printf("verde seguido de rojo antihorario\n");
                 /*printf("green cube followed by red\n");
                 if(cube == light_green){
                     calculte_angle_section_start_counterclockwise_chr(cube, CUBE_second, &angle_to_wall, &hypotenuse);
@@ -3586,6 +3599,7 @@ Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_
                 Spike_Center_Vehicle_Short();
                 Spike_Coast_Motors();*/
                 if (parking == true){
+                    printf("VERDE SEGUIDO DE ROJO ESTACIONAMIENTO \n");
                     //usleep(10000000);
                     Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
                     Spike_Center_Vehicle_Short();
@@ -3594,13 +3608,16 @@ Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_
                     Spike_Center_Vehicle_Short();
                     Spike_Coast_Motors();
                     
-                    Oradar_S2L_Advance_Until_Distance(70, 0, 1100, Hold);
-                    Spike_Turn_For_Degrees(right, 70, 30, 40);
-                    Spike_Small_Turn(left, 23, -10, 40);
-                    Spike_Center_Vehicle_Short();
+                    //usleep(10000000);
+                    Oradar_S2L_Advance_Until_Distance(70, 0, 750, Hold);
+                    //Spike_Turn_For_Degrees(right, 70, 30, 40);
+                    //Spike_Small_Turn(left, 23, -10, 40);
+                    //Spike_Center_Vehicle_Short();
+                    //usleep(10000000);
                 }
                 else
                 {
+                    printf("sin estacionamiento\n");
                     Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
                     Spike_Center_Vehicle_Short();
                     Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, -55, SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE, Hold);
@@ -3641,22 +3658,22 @@ Color_traffic_light Corner_Case_counterclockwise(Color_traffic_light past_cube, 
         printf("red in the corner counterclockwise\n");
         if(parking == false){
             printf("normal section\n");
-            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_NORMAL_SECTION, Hold);
+            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_NORMAL_SECTION, Hold, true);
         }
         else{
             printf("entering the parking section\n");
-            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, corner_parking ? WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION_THREE_LAPS : WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION, Hold);
+            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, corner_parking ? WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION_THREE_LAPS : WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION, Hold, true);
         }
 
     }
     else if((cube == light_green) && (past_cube == light_green)){
         printf("green in the corner ccw\n");
-        Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, WALL_OFFSET_GREEN_CUBE_COUNTERCLOCKWISE, Hold);
+        Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, WALL_OFFSET_GREEN_CUBE_COUNTERCLOCKWISE, Hold, true);
     }
     else{
         printf("nothing in the corner\n");
         is_corner_cube = false;
-        Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, WALL_OFFSET_CENTER_WALL_COUNTERCLOCKWISE, Hold);
+        Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, WALL_OFFSET_CENTER_WALL_COUNTERCLOCKWISE, Hold, true);
         if(past_cube == light_red){
             *middle_cube = false;
         }
@@ -3664,7 +3681,7 @@ Color_traffic_light Corner_Case_counterclockwise(Color_traffic_light past_cube, 
             *middle_cube = true;
         }
     }
-    usleep(100000);
+    //usleep(100000);
     Spike_Turn_For_Degrees(left, corner_parking ? SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_ROUND, 75, TIRE_TURN,true);
     Spike_Center_Vehicle_Short();
     //usleep(1000000);
@@ -3682,7 +3699,7 @@ Color_traffic_light Corner_Case_counterclockwise(Color_traffic_light past_cube, 
 // Counter-clockwise counterpart of esquivar_cubos_middle: uses the counter-clockwise
 // angle/hypotenuse calculation, turns by angle + 5 deg, and the margin is
 // 450 mm (green) or 350 mm (red) scaled by angle / 45 deg.
-Color_traffic_light esquivar_cubos_middle_counterclockwise(bool parking){
+Color_traffic_light esquivar_cubos_middle_counterclockwise(bool parking, bool corner_parking){
     float angle_to_wall = 0;
     float hypotenuse = 0;
     Color_traffic_light cube = Leer_Cubo_Estable("esquivar_cubos_middle_counterclockwise");
@@ -3707,7 +3724,7 @@ Color_traffic_light esquivar_cubos_middle_counterclockwise(bool parking){
         {
         Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, CUBE_DODGE_TURN_DEG_COUNTERCLOCKWISE, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
-        Oradar_S2L_Advance_Until_Side_Distance(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, -55, MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE, Hold);
+        Oradar_S2L_Advance_Until_Side_Distance(corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, -55, corner_parking ? MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING : MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE, Hold);
         Spike_Small_Turn(left, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE), TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
@@ -3825,13 +3842,14 @@ Color_traffic_light Desicion_before_parking_counterclockwise(Color_traffic_light
 
     printf("==========================decision2_finish (ccw)=================================\n");
 
-    if((past_cube == none) && (middle_cube == none))
+    if(cubo_temp == none)
     {
-    return cubo_temp;
-    }
-    else{
         return past_cube;
     }
+    else{
+        return cubo_temp;
+    }
+
 }
 
 // Counter-clockwise counterpart of estacionamiento_clockwise (leaving the parking lot

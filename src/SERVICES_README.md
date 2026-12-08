@@ -1,5 +1,26 @@
 # WRO Future Engineers - Startup Services
 
+## Quick commands
+
+```sh
+# Reto 1 (Open Challenge) ON at boot (turns reto 2 off)
+sudo systemctl disable object_detection.service && sudo systemctl enable my_lidar_app.service
+
+# Reto 1 (Open Challenge) OFF (also stops it if it is running)
+sudo systemctl disable --now my_lidar_app.service
+
+# Reto 2 (Obstacle Challenge) ON at boot (turns reto 1 off)
+sudo systemctl disable my_lidar_app.service && sudo systemctl enable object_detection.service
+
+# Reto 2 (Obstacle Challenge) OFF (also stops it if it is running)
+sudo systemctl disable --now object_detection.service
+```
+
+"ON" takes effect at the next power-on: the program then centres the
+steering, calibrates the gyroscope for 5 s (keep the robot still) and waits
+for the button. Check which one is on with
+`systemctl is-enabled my_lidar_app.service object_detection.service`.
+
 The robot can start either program at boot with a systemd service. Both
 programs use the same hardware (camera, LiDAR, Hiwonder board, GPIO), so only
 **one** of them may run at a time. Give both units `Conflicts=` on each other,
@@ -7,34 +28,59 @@ so starting one automatically stops the other.
 
 | Service | Program (design v7) | `ExecStart=` |
 |---|---|---|
-| `object_detection.service` | Obstacle Challenge: camera + Hailo-8 + RPLidar S2L + Hiwonder board | `/home/maker/WRO_Future_Engineers_Queretaro_CSS/src/cpp/object_detection_hiwonder_h10/run_hiwonder_h8.sh --no-display` |
-| `my_lidar_app.service` | Open Challenge: RPLidar S2L + Hiwonder board | `/home/maker/WRO_Future_Engineers_Queretaro_CSS/src/ondevice/my_lidar_app --no-display` |
+| `object_detection.service` | Obstacle Challenge: camera + Hailo-8 + RPLidar S2L + Hiwonder board | `/home/maker/WRO_reto1_hiwonder/src/cpp/object_detection_hiwonder_h10/run_hiwonder_h8.sh --no-display` |
+| `my_lidar_app.service` | Open Challenge: RPLidar S2L + Hiwonder board | `/home/maker/WRO_reto1_hiwonder/src/ondevice/my_lidar_app --no-display` |
 
 Build both programs first ([setup and execution instructions](../other/docs/Setup_and_Execution.md), sections 5 and 6). `run_hiwonder_h8.sh` selects
 the `build/h8_s2l` build and the `wro_h8_yolov8n_v4.hef` model and runs the
 program from its build directory. `--no-display` disables the camera and LiDAR
 windows, which a service cannot open.
 
-Example unit file (`/etc/systemd/system/object_detection.service`):
+The paths are those of the robot, where the repository is cloned in
+`/home/maker/WRO_reto1_hiwonder` (branch `obstacle_challenge_improvements`).
+Rebuild after every change: the services run the last build, not the sources
+(`make` in `src/ondevice` for the Open Challenge, `make -j4` in
+`build/h8_s2l` for the Obstacle Challenge).
+
+Unit files installed on the robot (`/etc/systemd/system/object_detection.service`):
 
 ```ini
 [Unit]
-Description=WRO FE Obstacle Challenge (design v7)
+Description=WRO FE Obstacle Challenge (reto 2: camera + Hailo-8 + RPLidar S2L + Hiwonder)
 After=multi-user.target
 Conflicts=my_lidar_app.service
 
 [Service]
 Type=simple
-ExecStart=/home/maker/WRO_Future_Engineers_Queretaro_CSS/src/cpp/object_detection_hiwonder_h10/run_hiwonder_h8.sh --no-display
+WorkingDirectory=/home/maker/WRO_reto1_hiwonder/src/cpp/object_detection_hiwonder_h10/build/h8_s2l
+ExecStart=/home/maker/WRO_reto1_hiwonder/src/cpp/object_detection_hiwonder_h10/run_hiwonder_h8.sh --no-display
 Restart=no
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-`my_lidar_app.service` is the same with its own `Description`, `ExecStart`
-and `Conflicts=object_detection.service`. After creating or editing a unit,
-run `sudo systemctl daemon-reload`.
+and `/etc/systemd/system/my_lidar_app.service`:
+
+```ini
+[Unit]
+Description=WRO FE Open Challenge (reto 1: RPLidar S2L + Hiwonder)
+After=multi-user.target
+Conflicts=object_detection.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/maker/WRO_reto1_hiwonder/src/ondevice
+ExecStart=/home/maker/WRO_reto1_hiwonder/src/ondevice/my_lidar_app --no-display
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
+```
+
+After creating or editing a unit, run `sudo systemctl daemon-reload`. The logs
+go to `/home/maker` also when started as a service: `spike_log_*` (both
+programs), `rumbo_log_*` and `cubos_log_*` (Obstacle Challenge).
 
 At start-up both programs centre the steering and calibrate the gyroscope
 for 5 s, so the robot must stay still after power-on; the run itself starts
