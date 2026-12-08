@@ -131,7 +131,7 @@ int Spike_Hiwonder_Init(void) {
         // the steering travel, centring it would rotate it past the limit and
         // break the linkage (this happened with the centre at 500 and the
         // servo assembled at ~0). Allowed: [right - margin, left + margin],
-        // 572..946 with the current hiwonder_config.h.
+        // 563..955 with the current hiwonder_config.h.
         const auto actual = g_brick->read_bus_servo_position(
             kServoDireccion, std::chrono::milliseconds(800));
         const int minimo = std::min(kDireccionDerecha, kDireccionIzquierda) - kDireccionMargenArranque;

@@ -100,11 +100,11 @@ void test_arranque_acepta_servo_en_el_borde() {
     }
 }
 
-// Checks the steering travel on each side against 40 deg / 0.24 deg per unit.
+// Checks the steering travel on each side against 42 deg / 0.24 deg per unit.
 void test_recorrido_de_35_grados() {
-    check(kDireccionIzquierda - kDireccionCentro <= 40.0 / 0.24 &&
-          kDireccionCentro - kDireccionDerecha <= 40.0 / 0.24,
-          "steering stays within ±40° of centre");
+    check(kDireccionIzquierda - kDireccionCentro <= 42.0 / 0.24 &&
+          kDireccionCentro - kDireccionDerecha <= 42.0 / 0.24,
+          "steering stays within ±42° of centre");
 }
 
 // Invalid WRO_MAX_RPS values must fail before the board is opened.

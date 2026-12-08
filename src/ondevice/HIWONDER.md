@@ -49,7 +49,7 @@ correct side.
    right (clockwise seen from above): the yaw must **decrease**, as on the
    hub. The challenge depends on this: after turning right it continues with
    reference -90.
-2. **Steering side.** Commanded to the right position (593, `kDireccionDerecha`
+2. **Steering side.** Commanded to the right position (584, `kDireccionDerecha`
    in `hiwonder_config.h`), the wheels must point to the **right**; 759
    (`kDireccionCentro`, measured straight; the horn is assembled at 750) is the
    centre.

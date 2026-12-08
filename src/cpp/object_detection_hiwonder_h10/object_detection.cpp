@@ -94,6 +94,7 @@
 #define WALL_OFFSET_CENTER_WALL_COUNTERCLOCKWISE 830
 #define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_NORMAL_SECTION 565
 #define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION 745
+#define WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION_THREE_LAPS 600
 #define WALL_OFFSET_GREEN_CUBE_COUNTERCLOCKWISE 1100
 
 /* MACROS SECOND CUBE */
@@ -284,9 +285,16 @@ static float Yaw_Continuo(void){
 // and only those taken with the robot facing within kVotoYawTolDeg of where
 // it faces now: frames from before or during a turn show another view.
 // A frame whose pillar lies outside the step's x range counts as "none",
-// which is what the step's own x check did on its single frame.
+// which is what the step's own x check did on its single frame. With color_x
+// set, the x range applies only to boxes of that colour (the pillar just
+// passed, still at one side of the image): log 2026-12-05, three real second
+// pillars of the OTHER colour were thrown away by the x range (green at
+// x 0.08-0.16 area 0.016, red at x 0.26-0.34, green at x 0.61-0.66).
+// A box smaller than area_min counts as "none": a pillar that far is in the
+// next section (log 2026-12-05: those were 0.0020-0.0028; the smallest real
+// second pillar was 0.0046).
 //
-// Surprise rule: a box whose height/width ratio is outside 1.5-2.3 (a pillar
+// Surprise rule: a box whose height/width ratio is outside 1.6-2.3 (a pillar
 // of unusual height) counts as the other colour. The vote is on the colour
 // YOLO gives, and the colour is swapped only if more than half of the frames
 // that voted for it have that ratio. Boxes cut by the image edge never swap:
@@ -294,15 +302,18 @@ static float Yaw_Continuo(void){
 //
 // Every frame and every vote go to cubos_log_<date>.csv in /home/maker
 // (WRO_CUBOS_LOG overrides the path), with the same clock as the heading log.
-static constexpr int   kVotoFrames        = 5;
-static constexpr int   kVotoMinColor      = 3;
+// 2026-12-07: 3 frames instead of 5 (faster decision). Colour 2 of 3 (at most
+// 1 of the other colour), none 3 of 3: none still needs more than a colour.
+static constexpr int   kVotoFrames        = 3;
+static constexpr int   kVotoMinColor      = 2;
 static constexpr int   kVotoMaxContrario  = 1;
-static constexpr int   kVotoMinNinguno    = 4;
+static constexpr int   kVotoMinNinguno    = 3;
 static constexpr int   kVotoTimeoutMs     = 400;
 static constexpr int   kVotoEdadMaxMs     = 150;
 static constexpr float kVotoYawTolDeg     = 2.0f;
 static constexpr float kCuboBorde         = 0.01f;  // box closer than this to the image edge = cut
 static constexpr int   kCuboHistorial     = 32;     // frames kept (~1 s at 30 fps)
+static constexpr float kCuboAreaMinSegundo = 0.0035f; // second pillar: smaller = next section
 
 // One camera frame, as seen by the vote.
 struct Observacion_Cubo {
@@ -398,11 +409,16 @@ static void Guardar_Observacion_Cubo(Observacion_Cubo obs){
 //   timeout_ms    : longest wait for the vote to decide
 //   esperar_color : true = "none" never ends the wait; returns as soon as a
 //                   colour wins, or at the timeout (Esperar_Color_De_Cubo)
+//   color_x       : the x range applies only to boxes of this colour
+//                   (none = to every box, as before)
+//   area_min      : boxes with a smaller area count as "none" (0 = no limit)
 static Color_traffic_light Leer_Cubo_Estable(const char *donde,
                                              float x_min = -1.0f, float x_max = 2.0f,
                                              float *x_out = nullptr,
                                              int timeout_ms = kVotoTimeoutMs,
-                                             bool esperar_color = false){
+                                             bool esperar_color = false,
+                                             Color_traffic_light color_x = none,
+                                             float area_min = 0.0f){
     const auto inicio = std::chrono::steady_clock::now();
     const auto desde = inicio - std::chrono::milliseconds(kVotoEdadMaxMs);
     const auto limite = inicio + std::chrono::milliseconds(timeout_ms);
@@ -429,7 +445,11 @@ static Color_traffic_light Leer_Cubo_Estable(const char *donde,
         g = r = ninguno = 0;
         for(int i = 0; i < n; i++){
             Color_traffic_light c = v[i].color;
-            if((c == light_green || c == light_red) && !(v[i].x > x_min && v[i].x < x_max)) c = none;
+            if(c == light_green || c == light_red){
+                const bool aplica_x = (color_x == none) || (c == color_x);
+                if(v[i].area < area_min) c = none;
+                else if(aplica_x && !(v[i].x > x_min && v[i].x < x_max)) c = none;
+            }
             if(c != light_green && c != light_red) c = none;
             voto[i] = c;
             if(c == light_green) g++;
@@ -1282,6 +1302,12 @@ void postprocess_callback(
         nuevo.light_color = obs.flip ? Color_Contrario(obs.color) : obs.color;
         nuevo.confidence = b.score;
         nuevo.area = mejor_area;
+        printf(" color = %d, area = %f, middle point = (%f, %f), confidence = %f, ratio = %f\n",
+            nuevo.light_color, nuevo.area, nuevo.middle_point_x, nuevo.middle_point_y, nuevo.confidence,
+            obs.proporcion);
+    }
+    else{
+        //printf("color: %d\n", nuevo.light_color);
     }
     // One assignment: the old code first set the colour to none and then
     // filled it in, so a read in between saw "no pillar".
@@ -1841,7 +1867,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
             float slope_final = Slope(front);
             Spike_Reset_Gyro(slope_final);
             usleep(500000);
-            Oradar_S2L_Advance_Until_Distance(25, (0), 950, Hold);
+            Oradar_S2L_Advance_Until_Distance(25, 0, 950, Hold);
             usleep(500000);
             Spike_Turn_For_Degrees(right, -19, 45, 45, true);
             Spike_Center_Vehicle();
@@ -1947,10 +1973,10 @@ static void *Obstacle_Challenge_Impl(void *arg){
         // degrees at heading 90 deg after the first corner.
         cubo_temp1 = estacionamiento_counterclockwise();
         cubo_temp = Corner_Case_counterclockwise(cubo_temp1, &is_middle_case);
-        /*if(cubo_temp1 == light_red){
+        if(cubo_temp1 == light_red){
             Spike_Advance_For_Degrees(-30,200,90);
             Spike_Break_Motors();
-        }*/
+        }
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
@@ -1964,7 +1990,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case);
-        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
+        cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case,true);
         cubo_temp = Corner_Case_counterclockwise(cubo_temp, &is_middle_case,true);
         printf("lap 2 finished");
         cubo_temp = Desicion_counterclockwise(cubo_temp, is_middle_case);
@@ -2011,7 +2037,27 @@ static void *Obstacle_Challenge_Impl(void *arg){
             Spike_Center_Vehicle();
             usleep(10000000);
         }
-        
+        else if(cubo_temp == light_red)
+        {
+            float slope_final = Slope(front);
+            Spike_Reset_Gyro(slope_final);
+            usleep(500000);
+            Oradar_S2L_Advance_Until_Distance(25, 0, 950, Hold);
+            usleep(500000);
+            Spike_Turn_For_Degrees(right, -19, 45, 45, true);
+            Spike_Center_Vehicle();
+            usleep(200000);
+            Spike_Advance_For_Degrees(-19,440,45);
+            Spike_Break_Motors();
+            Spike_Reset_Gyro(0);
+            usleep(100000); 
+            Spike_Turn_For_Degrees(left, -19,40,45, true, 190);
+            Spike_Hold_Motors();
+            Spike_Reset_Gyro(0);
+            usleep(100000);
+            Spike_Turn_For_Degrees(right, 15, -15, 40, true);
+            Spike_Center_Vehicle();
+        }
         
         /*float slope_final = Slope(right);
         printf("reset angle before %f\n", slope);
@@ -2854,7 +2900,7 @@ Color_traffic_light esquivar_cubos_1(bool parking, bool corner_parking){
     }
     Spike_Small_Turn((direction_to_turn * -1), 23, 0, 40);*/
 
-    Oradar_S2L_Advance_Until_Distance(corner_parking ? SPEED_PARKING : SPEED_CUBOS_ALL_CASES, 0, 1950, Hold);
+    Oradar_S2L_Advance_Until_Distance(corner_parking ? SPEED_PARKING : SPEED_CUBOS_ALL_CASES, 0, 1900, Hold);
     printf("termino esquivar cubos 1\n");
 
     return cube;
@@ -2873,11 +2919,13 @@ Color_traffic_light esquivar_cubos_1(bool parking, bool corner_parking){
 Color_traffic_light esquivar_cubos_2( Color_traffic_light past_cube, bool parking){
     float angle_to_wall = 0;
     float hypotenuse = 0;
-    // The x limits of the checks below (0.5 after red, 0.90 after green) are
-    // applied to every frame of the vote, so colour and x come from the same frames.
+    // The x limits (0.5 after red, 0.90 after green) are applied in the vote,
+    // only to boxes of the colour just passed (past_cube); boxes smaller than
+    // kCuboAreaMinSegundo (next section) do not count.
     const float x_max = (past_cube == light_red) ? 0.5f : (past_cube == light_green) ? 0.90f : 2.0f;
     float middle_point_x = NAN;
-    Color_traffic_light cube = Leer_Cubo_Estable("esquivar_cubos_2", -1.0f, x_max, &middle_point_x);
+    Color_traffic_light cube = Leer_Cubo_Estable("esquivar_cubos_2", -1.0f, x_max, &middle_point_x,
+                                                 kVotoTimeoutMs, false, past_cube, kCuboAreaMinSegundo);
     direction direction_to_turn = invalid;
     bool is_cube_present = false;
 
@@ -3415,7 +3463,8 @@ Color_traffic_light esquivar_cubos_1_counterclockwise(bool parking, bool corner_
     }
     Spike_Small_Turn((direction_to_turn * -1), 23, 0, 40);
     Spike_Center_Vehicle_Short();*/
-    Oradar_S2L_Advance_Until_Distance(corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 0, 1950, Hold);
+    Oradar_S2L_Advance_Until_Distance(corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 0, 1900, Hold);
+    //usleep(20000000);
     printf("termino esquivar cubos 1 counterclockwise\n");
 
     return cube;
@@ -3430,17 +3479,19 @@ Color_traffic_light esquivar_cubos_1_counterclockwise(bool parking, bool corner_
 Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_cube, bool parking){
     float angle_to_wall = 0;
     float hypotenuse = 0;
-    // The x limits of the checks below (0.1 after red, 0.5 after green) are
-    // applied to every frame of the vote, so colour and x come from the same frames.
+    // The x limits (0.1 after red, 0.5 after green) are applied in the vote,
+    // only to boxes of the colour just passed (past_cube); boxes smaller than
+    // kCuboAreaMinSegundo (next section) do not count.
     const float x_min = (past_cube == light_red) ? 0.1f : (past_cube == light_green) ? 0.5f : -1.0f;
     float middle_point_x = NAN;
-    Color_traffic_light cube = Leer_Cubo_Estable("esquivar_cubos_2_counterclockwise", x_min, 2.0f, &middle_point_x);
+    Color_traffic_light cube = Leer_Cubo_Estable("esquivar_cubos_2_counterclockwise", x_min, 2.0f, &middle_point_x,
+                                                 kVotoTimeoutMs, false, past_cube, kCuboAreaMinSegundo);
     direction direction_to_turn = invalid;
     bool is_cube_present = false;
 
     if(past_cube == light_red)
     {
-        if((middle_point_x > 0.1) && /* position check removed: the pillar was sometimes not detected there */(cube != none) && ( cube != light_xparking))
+        if((middle_point_x > 0.15) && (cube != none) && ( cube != light_xparking))
         {
             is_cube_present = true;
             if( past_cube == cube )
@@ -3453,9 +3504,10 @@ Color_traffic_light esquivar_cubos_2_counterclockwise( Color_traffic_light past_
                 else{
                     //FALTA PROBAR
                     printf("2 red cubes in a row in parking seccion\n");
-                    Oradar_S2L_Advance_Until_Distance(30, 0, 1275, Hold);
-                    Spike_Turn_For_Degrees(right, 23, 30, 40);
-                    Spike_Small_Turn(left, 23, 0, 40);
+                    Oradar_S2L_Advance_Until_Distance(70, 0, 1150, Coast);
+                    Oradar_S2L_Advance_Until_Distance(40, 0, 1070, Hold);
+                    Spike_Turn_For_Degrees(right, 23, 45, 40);
+                    Spike_Small_Turn(left, 23, 5, 40);
                     Spike_Center_Vehicle_Short();
                     
                 }
@@ -3593,7 +3645,7 @@ Color_traffic_light Corner_Case_counterclockwise(Color_traffic_light past_cube, 
         }
         else{
             printf("entering the parking section\n");
-            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION, Hold);
+            Oradar_S2L_Advance_Until_Distance(corner_parking ?  SPEED_CORNER_CASE_COUNTERCLOCKWISE_CORNER_PARKING : SPEED_CORNER_CASE_COUNTERCLOCKWISE_FORWARD, 0, corner_parking ? WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION_THREE_LAPS : WALL_OFFSET_RED_CUBE_COUNTERCLOCKWISE_PARKING_SECTION, Hold);
         }
 
     }
