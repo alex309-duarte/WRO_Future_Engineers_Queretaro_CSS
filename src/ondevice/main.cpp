@@ -60,28 +60,49 @@ static float Lidar_Debounced_Read(int angle_index){
 }
 
 // --- Speeds (%; 100 = 5.7 wheel rev/s = 0.81 m/s over the ground) ------------
-// Each one can be set from the build without editing this file, e.g.
+// FAST_MODE switches between the two speed sets:
+//   1 = fast version (8 Dec 2026): corners at 80 %, slows down later.
+//   0 = previous version, proven on the track: corners at 70 %.
+// Change the number below and run `make`, or choose it from the build without
+// editing this file:   make LIDAR_FLAGS="-DFAST_MODE=0"
+#ifndef FAST_MODE
+#define FAST_MODE 1
+#endif
+// Each speed can also be set on its own from the build, e.g.
 //   make LIDAR_FLAGS="-DSPEED_STRAIGHT=80 -DSPEED_CORNER=60"
+#if FAST_MODE
+  #define FAST_SPEED_CORNER       80     // above 70 % the turning model is extrapolated (calibrated up to 4 r/s)
+  #define FAST_SPEED_FIRST_OUTER  50
+  #define FAST_SPEED_FIRST_INNER  70
+  #define FAST_SPEED_FINISH       70
+  #define FAST_CORNER_APPROACH_MM 1300
+#else
+  #define FAST_SPEED_CORNER       70
+  #define FAST_SPEED_FIRST_OUTER  30
+  #define FAST_SPEED_FIRST_INNER  50
+  #define FAST_SPEED_FINISH       50
+  #define FAST_CORNER_APPROACH_MM 1500
+#endif
 #ifndef SPEED_STRAIGHT
-#define SPEED_STRAIGHT 100       // straights, far from the next corner
+#define SPEED_STRAIGHT 100       // straights, far from the next corner (same in both modes: motor maximum)
 #endif
 #ifndef SPEED_CORNER
-#define SPEED_CORNER 70          // last stretch before a corner, the turn and its exit
+#define SPEED_CORNER FAST_SPEED_CORNER             // last stretch before a corner, the turn and its exit
 #endif
 #ifndef SPEED_FIRST_OUTER
-#define SPEED_FIRST_OUTER 30     // first straight, outer start: the driving direction is found here
+#define SPEED_FIRST_OUTER FAST_SPEED_FIRST_OUTER   // first straight, outer start: the driving direction is found here
 #endif
 #ifndef SPEED_FIRST_INNER
-#define SPEED_FIRST_INNER 50     // first straight, inner start
+#define SPEED_FIRST_INNER FAST_SPEED_FIRST_INNER   // first straight, inner start
 #endif
 #ifndef SPEED_FINISH
-#define SPEED_FINISH 50          // last straight, up to the stopping point
+#define SPEED_FINISH FAST_SPEED_FINISH             // last straight, up to the stopping point
 #endif
 // Front wall distance (mm) below which the car slows from SPEED_STRAIGHT to
 // SPEED_CORNER. The inner wall ends with the front wall at 600 to 1000 mm, and
 // the car must already be at the corner speed there.
 #ifndef CORNER_APPROACH_MM
-#define CORNER_APPROACH_MM 1500
+#define CORNER_APPROACH_MM FAST_CORNER_APPROACH_MM
 #endif
 
 // --- Turns --------------------------------------------------------------------
@@ -336,6 +357,7 @@ static int Recorrido(void){
     // the loop and the loop runs 11 more times: 12 corners = 3 laps.
     const bool salida_exterior = (distancia_derecha > 800) || (distancia_izquierda > 800);
     printf(salida_exterior ? "outer start case\n" : "inner start case\n");
+    printf("speed mode: %s\n", FAST_MODE ? "FAST (FAST_MODE=1)" : "previous, slower (FAST_MODE=0)");
     printf("speeds: straight %d %%, corner %d %% (full-lock yaw rate %.0f deg/s right, %.0f deg/s left)\n",
            SPEED_STRAIGHT, SPEED_CORNER, Turn_Yaw_Rate(right, SPEED_CORNER), Turn_Yaw_Rate(left, SPEED_CORNER));
 

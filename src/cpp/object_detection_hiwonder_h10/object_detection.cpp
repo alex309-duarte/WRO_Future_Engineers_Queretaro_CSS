@@ -98,10 +98,10 @@
 #define WALL_OFFSET_GREEN_CUBE_COUNTERCLOCKWISE 1110
 
 /* MACROS SECOND CUBE */
-#define SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING 650
+#define SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING 630
 #define SECOND_CUBE_SECURE_DISTANCE_COUNTERCLOCKWISE 400 /* distance in mm */
 #define MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE 380 /* distance in mm */
-#define MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING 320 /* distance in mm */
+#define MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE_RED_PARKING 220 /* distance in mm */
 
 /* First pillar: inverted with respect to the clockwise run (green is the far one) */
 #define FIRST_CUBE_SAFE_DISTANCE_GREEN_COUNTERCLOCKWISE 2500 /* distance in mm */
@@ -2028,7 +2028,7 @@ static void *Obstacle_Challenge_Impl(void *arg){
             Oradar_S2L_Advance_Until_Distance(19, 0, 1500, Hold);
             Spike_Turn_For_Degrees(right, 23, 85, 40, true);
             Spike_Center_Vehicle();
-            Oradar_S2L_Advance_Until_Distance(17, -90, 565, Hold);
+            Oradar_S2L_Advance_Until_Distance(17, -90, 590, Hold);
             Spike_Small_Turn(left, 20, 5, 45);
             Spike_Center_Vehicle_Short();
             /*Spike_Reset_Gyro(0);
@@ -3455,7 +3455,7 @@ Color_traffic_light esquivar_cubos_1_counterclockwise(bool parking, bool corner_
 
         Spike_Turn_For_Degrees(right, corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 7, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 400 , -15, 410);
+        Advance_For_distance_Especial(corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 700 , -15, 340);
         Spike_Small_Turn(left, corner_parking ? SPEED_PARKING_COUNTERCLOCKWISE : SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, -5, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
         }
@@ -3731,9 +3731,9 @@ Color_traffic_light esquivar_cubos_middle_counterclockwise(bool parking, bool co
         }
         else 
         {
-        Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 12, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
+        Spike_Turn_For_Degrees(right, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 7, TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
-        Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 50 , -12, MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE);
+        Advance_For_distance_Especial(SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, 50 , -15,corner_parking ? 350 : MIDDLE_CUBE_SAFE_DISTANCE_COUNTERCLOCKWISE);
         Spike_Small_Turn(left, SPEED_CUBOS_ALL_CASES_COUNTERCLOCKWISE, ((-1)*CUBE_DODGE_RETURN_HEADING_DEG_COUNTERCLOCKWISE), TIRE_TURN_CUBES_COUNTERCLOCKWISE);
         Spike_Center_Vehicle_Short();
         Spike_Coast_Motors();
